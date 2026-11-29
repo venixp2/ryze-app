@@ -240,7 +240,7 @@ const rowsO=()=>{const r=range();return B.orders.filter(o=>inR(o.date,r))};
 const UM=()=>{const m={};B.users.forEach(u=>m[u.name]=u);return m};
 const inT=(r,T)=>{const u=UM()[r.name];return u?(u.team===T||(u.show||[]).includes(T)):r.team===T};
 // team order: directors/ASMs first, then team leads, then everyone else; owners last
-const rankOf=u=>{const t=u.title||'';return /director|\bASM\b|assistant manager/i.test(t)?0:/team lead/i.test(t)?1:u.role==='manager'?2:/associate/i.test(t)?3:u.role==='owner'?9:3};
+const rankOf=u=>{const t=u.title||'';return /director|\bASM\b|assistant manager/i.test(t)?0:/team lead/i.test(t)?1:u.role==='manager'?2:/associate/i.test(t)?(u.role==='owner'?4:3):u.role==='owner'?9:3}; // an owner helping out as an associate (Sabrina) sits after the other associates
 const byRank=(a,b)=>rankOf(a)-rankOf(b);
 const members=T=>B.users.filter(u=>u.team===T||(u.show||[]).includes(T)).sort(byRank);
 const teamsOf=()=>{const s=[];B.users.forEach(u=>{[u.team].concat(u.show||[]).forEach(t=>{if(!s.includes(t))s.push(t)})});return s};

@@ -162,10 +162,33 @@ async function checkTerritories(env) {
 const weekStartOf = d => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); };
 async function stdBoard(env, me) { const wk = weekStartOf(etToday()), idx = (await env.XE_DATA.get("stdx:" + wk, "json")) || {}, mine = await env.XE_DATA.get("std:" + wk + ":" + me.name, "json"); if (mine) idx[me.name] = { weekly: mine.weekly, daily: mine.daily }; return { week: wk, mine: mine || null, all: idx }; }
 async function rebuildStd(env) { const wk = weekStartOf(etToday()), ks = await listAll(env, "std:" + wk + ":"), idx = {}; ks.forEach(k => { const nm = k.name.split(":").slice(2).join(":"); if (k.metadata) idx[nm] = k.metadata; }); await env.XE_DATA.put("stdx:" + wk, JSON.stringify(idx), { expirationTtl: 3456000 }); }
+// One-time setup: adds the Royal Revenue team. Runs once, only after an owner (CEO) login exists.
+const SEED_RR = [
+  { name: "Younis", title: "Marketing Executive (Team Lead)", role: "rep", jd: false, convos: true },
+  { name: "Mo", title: "Marketing Associate", role: "rep", jd: false, convos: false },
+  { name: "Andrew", title: "Marketing Associate", role: "rep", jd: false, convos: false },
+  { name: "Alfonzo", title: "Marketing Associate", role: "rep", jd: false, convos: false }
+];
+async function seedRoyalRevenue(env) {
+  if (await env.XE_DATA.get("seed_rr1")) return;
+  const us = await users(env);
+  if (!us.some(x => x.role === "owner")) return;
+  let added = 0;
+  for (const s of SEED_RR) {
+    if (us.some(y => y.name.toLowerCase() === s.name.toLowerCase())) continue;
+    let c; do { c = newCode(); } while (us.some(y => y.code === c));
+    us.push({ name: s.name, team: "Royal Revenue", role: s.role, jd: s.jd, convos: s.convos, title: s.title, code: c });
+    added++;
+  }
+  if (added) await env.XE_DATA.put("users", JSON.stringify(us));
+  await env.XE_DATA.put("seed_rr1", String(Date.now()));
+}
+
 export default {
   async fetch(req, env0, ctx) {
     const env = Object.assign({}, env0, { PRESET: presetOf(req) });
     const u = new URL(req.url), p = u.pathname, m = req.method;
+    if (p.startsWith("/api/")) { try { await seedRoyalRevenue(env); } catch (_) {} }
     if (p === "/icon-180-v3.png" || p === "/icon-512-v3.png" || p === "/icon-180-v2.png" || p === "/icon-512-v2.png" || p === "/icon-180-v4.png" || p === "/icon-180.png" || p === "/apple-touch-icon.png" || p === "/icon-512-v4.png" || p === "/icon-512.png") {
       const lg = await env.XE_DATA.get("logo");
       if (lg && lg.startsWith("data:")) return new Response(b64(lg.split(",")[1]), { headers: { "content-type": mimeOf(lg), "cache-control": "no-cache", "x-content-type-options": "nosniff", "content-security-policy": "sandbox" } });

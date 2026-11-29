@@ -209,8 +209,16 @@ const SEED_BATCHES = [
 // One-time edits to existing people. Each runs once (tracked by its flag).
 const PATCHES = [
   // Sabrina: keep full CEO access (role owner) but hide the "CEO" title from everyone
-  { flag: "patch_sabrina_title1", fn: us => { const x = us.find(y => y.name.toLowerCase() === "sabrina"); if (!x) return false; delete x.title; return true; } }
+  { flag: "patch_sabrina_title1", fn: us => { const x = us.find(y => y.name.toLowerCase() === "sabrina"); if (!x) return false; delete x.title; return true; } },
+  // Yakeen and Joshua are Junior Directors (not ASM). Same access level: rep with leader (jd) rights.
+  { flag: "patch_jd_yakeen1", fn: us => toJD(us, "yakeen") },
+  { flag: "patch_jd_joshua1", fn: us => toJD(us, "joshua") }
 ];
+function toJD(us, first) {
+  const xs = us.filter(y => y.role !== "owner" && y.name.toLowerCase().split(/\s+/)[0] === first);
+  xs.forEach(x => { x.title = "Junior Director"; x.role = "rep"; x.jd = true; });
+  return xs.length > 0;
+}
 async function runPatches(env) {
   const todo = [];
   for (const pt of PATCHES) if (!(await env.XE_DATA.get(pt.flag))) todo.push(pt);

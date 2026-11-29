@@ -248,9 +248,19 @@ async function terrPct7(env) {
   if (c.terrPct !== undefined && c.terrPct !== 7) { c.terrPct = 7; await env.XE_DATA.put("config", JSON.stringify(c)); }
   await env.XE_DATA.put("terr_pct7", String(Date.now()));
 }
+// One-time: remove the Southfield test area (all its records and its saved area)
+async function dropSouthfield(env) {
+  if (await env.XE_DATA.get("terr_drop_southfield1")) return;
+  const t = await getTerr(env), isSf = a => /southfield/i.test(String(a || ""));
+  const n0 = t.works.length + t.areas.length;
+  t.works = t.works.filter(w => !isSf(w.area)); t.areas = t.areas.filter(a => !isSf(a));
+  if (t.works.length + t.areas.length !== n0) await env.XE_DATA.put("terr", JSON.stringify(t));
+  await env.XE_DATA.put("terr_drop_southfield1", String(Date.now()));
+}
 async function seedTeams(env) {
   await boxSwitch(env);
   await terrPct7(env);
+  await dropSouthfield(env);
   await runPatches(env);
   const todo = [];
   for (const b of SEED_BATCHES) if (!(await env.XE_DATA.get(b.flag))) todo.push(b);
@@ -513,7 +523,9 @@ export default {
       }
       if (m === "DELETE") {
         if (!isOwner) return J({ error: "Only the CEO can delete" }, 403);
-        t.works = t.works.filter(x => x.id !== w.id); await save(); return J({ ok: true });
+        t.works = t.works.filter(x => x.id !== w.id);
+        if (!t.works.some(x => sameArea(x.area, w.area))) t.areas = t.areas.filter(a => !sameArea(a, w.area));
+        await save(); return J({ ok: true });
       }
       return J({ error: "bad" }, 400);
     }

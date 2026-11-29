@@ -582,13 +582,15 @@ async function viewOrder(id){
 let IV=null,IVF=null,IVT=0;
 async function loadIV(){if(['owner','manager'].includes(B.me.role))api('/api/interviews/sync').then(x=>{window.IVSYNC=x}).catch(()=>{});IV=await api('/api/interviews');IVT=Date.now();render(true)}
 const IST=['Scheduled','Showed','No-show','Hired','Not hired','BOB'];const ISL={'Hired':'115 Hired','Not hired':'110 Not hired','BOB':'BOB · on board'};const isl=s=>ISL[s]||s;
+let ivTR='1'; // Tomorrow tab: '1' first round, '2' second round
 function vInt(){
   if(!IV){loadIV();return '<div class="empty">Loading interviews…</div>'}
   const t=today(),tm=addDays(t,1),ADM=['owner','manager','admin','activations'].includes(B.me.role);const SEE=ADM||B.me.jd;
   let h=`<h1>Interviews</h1><div class="sub">${ADM?'Resumes, schedule, and who is hired':'Your interviews, with each resume and first round questionnaire.'}</div>${ADM&&window.IVSYNC&&IVSYNC.ts?`<div class="note ok" style="margin:12px 0 0">🔄 Synced from ApplicantStream ${new Date(IVSYNC.ts).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}: ${IVSYNC.added} added, ${IVSYNC.updated} updated${IVSYNC.range?' · '+esc(IVSYNC.range):''}</div>`:''}${ADM?'<button class="btn" style="margin-top:12px" data-act="newiv">+ Add interview</button>':''}
   <div class="seg">${[['upcoming','Upcoming'],['today','Today'],['tomorrow','Tomorrow'],['showed','Showed'],['noshow','No-show'],['hired','115 Hired'],['bob','BOB'],['not','110 Not hired'],['all','All']].map(([k,l])=>`<button data-act="ivs" data-v="${k}" class="${ivSel===k?'on':''}">${l}</button>`).join('')}</div>`;
+  if(ivSel==='tomorrow'){const cnt=g=>IV.filter(r=>r.date===tm&&(r.round===2?'2':r.round===3?'3':'1')===g).length;h+=`<div class="seg">${[['1','First round'],['2','Second round']].map(([k,l])=>`<button data-act="ivtr" data-v="${k}" class="${ivTR===k?'on':''}">${l} (${cnt(k)})</button>`).join('')}</div>`}
   let rows=IV.slice();
-  const f={upcoming:r=>r.date>=t&&r.status==='Scheduled',today:r=>r.date===t,tomorrow:r=>r.date===tm,showed:r=>['Showed','Hired','Not hired','BOB'].includes(r.status),noshow:r=>r.status==='No-show',hired:r=>r.status==='Hired',bob:r=>r.round===3||r.status==='BOB',not:r=>r.status==='Not hired',all:()=>true}[ivSel];
+  const f={upcoming:r=>r.date>=t&&r.status==='Scheduled',today:r=>r.date===t,tomorrow:r=>r.date===tm&&(ivTR==='2'?r.round===2:(r.round||1)===1),showed:r=>['Showed','Hired','Not hired','BOB'].includes(r.status),noshow:r=>r.status==='No-show',hired:r=>r.status==='Hired',bob:r=>r.round===3||r.status==='BOB',not:r=>r.status==='Not hired',all:()=>true}[ivSel];
   rows=rows.filter(f).sort((a,b)=>(a.date+(a.time||''))>(b.date+(b.time||''))?1:-1);
   if(!rows.length)return h+'<div class="empty">Nothing here yet.</div>';
   const GR=[[1,'First rounds'],[2,'Second rounds'],[3,'BOB · Saturday orientation']],rd=r=>r.round===3?3:r.round===2?2:1;
@@ -890,6 +892,7 @@ document.addEventListener('click',async e=>{
   else if(a==='terrfinish'){if(confirm('Finish this area and start its rest period?')){try{await api('/api/territories/'+id+'/finish',{method:'POST',body:{}});TERR=null;render(true)}catch(e){toast(e.message)}}}
   else if(a==='terrapp'){try{await api('/api/territories/'+id+'/approve',{method:'POST',body:{approve:v==='1'}});toast(v==='1'?'Approved ✓':'Denied');TERR=null;render(true)}catch(e){toast(e.message)}}
   else if(a==='terrdel'){/* two taps instead of a pop-up: pop-ups are blocked in some in-app browsers and home-screen apps */if(!(t.dataset.armed&&Date.now()-+t.dataset.armed<6000)){t.dataset.armed=Date.now();t.dataset.label=t.dataset.label||t.textContent;t.textContent='Tap again to delete';setTimeout(()=>{if(t.isConnected&&t.dataset.armed){delete t.dataset.armed;t.textContent=t.dataset.label}},6000);return}delete t.dataset.armed;t.disabled=true;t.textContent='Deleting…';try{await api('/api/territories/'+id,{method:'DELETE'});toast('Deleted ✓');TERR=null;render(true)}catch(e){t.disabled=false;t.textContent=t.dataset.label||'Delete';toast(e.message==='gone'?'Already deleted. Refreshing…':e.message);if(e.message==='gone'){TERR=null;render(true)}}}
+  else if(a==='ivtr'){ivTR=v;render(true)}
   else if(a==='mf'){mf=v;render(true)}
   else if(a==='mtm'){mtm=v;render(true)}
   else if(a==='stdsubmit'){const w=$('#std_w').value;try{await api('/api/standard',{method:'POST',body:{weekly:w}});toast('Standard submitted ✓');await refresh();render(true)}catch(e){toast(e.message)}}

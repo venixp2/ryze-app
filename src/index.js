@@ -257,7 +257,23 @@ async function dropSouthfield(env) {
   if (t.works.length + t.areas.length !== n0) await env.XE_DATA.put("terr", JSON.stringify(t));
   await env.XE_DATA.put("terr_drop_southfield1", String(Date.now()));
 }
+async function bobSaturdays(env) {
+  if (await env.XE_DATA.get("iv_bob_sat1")) return;
+  const map = (await env.XE_DATA.get("ivext", "json")) || {}, ks = await listAll(env, "i:");
+  let n = 0;
+  for (const k of ks) {
+    const r = k.metadata; if (!r || r.src !== "AS" || !isDate(r.date) || new Date(r.date + "T12:00:00Z").getUTCDay() !== 6 || r.round === 3) continue;
+    const cur = await env.XE_DATA.get(k.name, "json"); if (!cur) continue;
+    const base = String(cur.ext || "").replace(/-(r\d|bob)$/, ""), nx = base + "-bob";
+    if (cur.ext && map[cur.ext] === cur.id) delete map[cur.ext];
+    cur.round = 3; cur.ext = nx; map[nx] = cur.id;
+    await env.XE_DATA.put(k.name, JSON.stringify(cur), { metadata: cur }); n++;
+  }
+  if (n) await env.XE_DATA.put("ivext", JSON.stringify(map));
+  await env.XE_DATA.put("iv_bob_sat1", String(Date.now()));
+}
 async function seedTeams(env) {
+  await bobSaturdays(env);
   await boxSwitch(env);
   await terrPct7(env);
   await dropSouthfield(env);
@@ -458,9 +474,9 @@ export default {
       const SHOWN = ["Showed", "Hired", "Not hired", "BOB"], held = r => r.date <= today && r.status !== "Scheduled" || r.date < today;
       const pct = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : null);
       const cnt = l => { const sh = l.filter(r => SHOWN.includes(r.status)).length, ns = l.filter(r => r.status === "No-show").length; return { scheduled: l.length, showed: sh, noShow: ns, pending: l.length - sh - ns, showPct: pct(sh, sh + ns) }; };
-      const r1 = inR.filter(r => r.round !== 2), r2 = inR.filter(r => r.round === 2);
+      const r1 = inR.filter(r => (r.round || 1) === 1), r2 = inR.filter(r => r.round === 2);
       const key = r => String(r.name || "").trim().toLowerCase();
-      const r1Showed = new Set(all.filter(r => r.round !== 2 && SHOWN.includes(r.status)).map(key)), r2Names = new Set(all.filter(r => r.round === 2).map(key)), r2ShowedNames = new Set(all.filter(r => r.round === 2 && SHOWN.includes(r.status)).map(key));
+      const r1Showed = new Set(all.filter(r => (r.round || 1) === 1 && SHOWN.includes(r.status)).map(key)), r2Names = new Set(all.filter(r => r.round === 2).map(key)), r2ShowedNames = new Set(all.filter(r => r.round === 2 && SHOWN.includes(r.status)).map(key));
       const base = [...r1Showed].filter(n => inR.some(r => key(r) === n)), adv = base.filter(n => r2Names.has(n)), back = base.filter(n => r2ShowedNames.has(n));
       const bob = inR.filter(r => r.status === "BOB"), withStart = bob.filter(r => r.startDate), sShow = bob.filter(r => r.startShowed === "yes").length, sNo = bob.filter(r => r.startShowed === "no").length;
       const weeks = []; for (let i = 7; i >= 0; i--) { const wk = addD(today, -((new Date(today + "T12:00:00Z").getUTCDay() + 6) % 7) - 7 * i), we = addD(wk, 6), l = all.filter(r => r.date >= wk && r.date <= we), c = cnt(l); weeks.push({ week: wk, scheduled: c.scheduled, showed: c.showed, noShow: c.noShow, hired: l.filter(r => r.status === "Hired" || r.status === "BOB").length, bob: l.filter(r => r.status === "BOB").length }); }
@@ -591,7 +607,7 @@ export default {
         const b = await req.json().catch(() => ({}));
         if (!str(b.name).trim() || !isDate(b.date)) return J({ error: "Name and date required" }, 400);
         const id = rid();
-        const rec = { id, name: str(b.name, 100), date: b.date, time: str(b.time, 10), role: str(b.role, 100), interviewer: str(b.interviewer, 60), shadow: str(b.shadow, 60), status: "Scheduled", round: b.round === 2 || b.round === "2" ? 2 : 1, notes: str(b.notes, 800), by: me.name, hasResume: !!b.resume };
+        const rec = { id, name: str(b.name, 100), date: b.date, time: str(b.time, 10), role: str(b.role, 100), interviewer: str(b.interviewer, 60), shadow: str(b.shadow, 60), status: "Scheduled", round: [1, 2, 3].includes(+b.round) ? +b.round : 1, notes: str(b.notes, 800), by: me.name, hasResume: !!b.resume };
         if (b.resume) { if (String(b.resume).length > 2400000) return J({ error: "Resume file too large" }, 413); await env.XE_DATA.put("rs:" + id, String(b.resume)); }
         await env.XE_DATA.put("i:" + id, JSON.stringify(rec), { metadata: rec });
         return J({ ok: true, id, rec });
@@ -606,9 +622,12 @@ export default {
       const ST = ["Scheduled", "Showed", "No-show", "Hired", "Not hired", "BOB"], map = (await env.XE_DATA.get("ivext", "json")) || {};
       let added = 0, updated = 0, same = 0, skipped = 0;
       for (const x of items) {
-        const ext = str(x.ext, 80).trim(), name = str(x.name, 100).trim();
+        let ext = str(x.ext, 80).trim(); const name = str(x.name, 100).trim();
         if (!ext || !name || !isDate(x.date)) { skipped++; continue; }
-        const round = x.round === 2 || x.round === "2" ? 2 : 1, status = ST.includes(x.status) ? x.status : "Scheduled";
+        // Saturday on the ApplicantStream calendar = BOB (Saturday orientation): its own round and its own key
+        const sat = new Date(x.date + "T12:00:00Z").getUTCDay() === 6;
+        if (sat) ext = ext.replace(/-(r\d|bob)$/, "") + "-bob";
+        const round = sat ? 3 : [1, 2, 3].includes(+x.round) ? +x.round : 1, status = ST.includes(x.status) ? x.status : "Scheduled";
         const cur = map[ext] ? await env.XE_DATA.get("i:" + map[ext], "json") : null;
         if (cur) {
           const before = JSON.stringify(cur);
@@ -652,7 +671,7 @@ export default {
         if (b.shadow !== undefined) cur.shadow = str(b.shadow, 60);
         if (isDate(b.date)) cur.date = b.date;
         if (b.time !== undefined) cur.time = str(b.time, 10);
-        if (b.round === 1 || b.round === 2 || b.round === "1" || b.round === "2") cur.round = +b.round;
+        if ([1, 2, 3].includes(+b.round)) cur.round = +b.round;
         if (b.startDate !== undefined) cur.startDate = isDate(b.startDate) ? b.startDate : "";
         if (b.startShowed !== undefined) cur.startShowed = ["yes", "no"].includes(b.startShowed) ? b.startShowed : "";
         await env.XE_DATA.put("i:" + mm[1], JSON.stringify(cur), { metadata: cur });

@@ -638,7 +638,9 @@ export default {
           if (JSON.stringify(cur) === before) { same++; continue; }
           await env.XE_DATA.put("i:" + cur.id, JSON.stringify(cur), { metadata: cur }); updated++;
         } else {
-          const id = rid(), rec = { id, name, date: x.date, time: str(x.time, 10), role: str(x.role, 100), interviewer: "", shadow: "", status, round, notes: str(x.notes, 800), by: "ApplicantStream", src: "AS", ext, hasResume: false };
+          let lead = "";
+          if (round === 2) { const r1id = map[ext.replace(/-r2$/, "-r1")]; const r1 = r1id ? await env.XE_DATA.get("i:" + r1id, "json") : null; if (r1 && r1.lead2) lead = r1.lead2; }
+          const id = rid(), rec = { id, name, date: x.date, time: str(x.time, 10), role: str(x.role, 100), interviewer: lead, lead2: lead, shadow: "", status, round, notes: str(x.notes, 800), by: "ApplicantStream", src: "AS", ext, hasResume: false };
           await env.XE_DATA.put("i:" + id, JSON.stringify(rec), { metadata: rec }); map[ext] = id; added++;
         }
       }
@@ -646,6 +648,17 @@ export default {
       const info = { ts: Date.now(), by: me.name, added, updated, same, skipped, range: str(b.range, 60) };
       await env.XE_DATA.put("ivsync", JSON.stringify(info));
       return J({ ok: true, ...info });
+    }
+    // Assign the leader who will do a candidate's 2nd round. On a 1st round card it is saved as lead2 (carried to their
+    // 2nd round when it syncs); on a 2nd round card it is the interviewer. Owners, office managers and leaders can assign.
+    if ((mm = p.match(/^\/api\/interviews\/(\w+)\/assign$/)) && m === "PUT") {
+      if (!(me.role === "owner" || me.role === "manager" || me.jd)) return J({ error: "Only leaders can assign" }, 403);
+      const cur = await env.XE_DATA.get("i:" + mm[1], "json"); if (!cur) return J({ error: "gone" }, 404);
+      const b = await req.json().catch(() => ({})), lead = str(b.leader, 60).trim();
+      if (lead && !(await users(env)).some(u => u.name === lead)) return J({ error: "Pick someone from the list" }, 400);
+      cur.lead2 = lead; if (cur.round === 2) cur.interviewer = lead;
+      await env.XE_DATA.put("i:" + cur.id, JSON.stringify(cur), { metadata: cur });
+      return J({ ok: true, rec: cur });
     }
     if (p === "/api/interviews/sync" && m === "GET") return J((await env.XE_DATA.get("ivsync", "json")) || {});
     if ((mm = p.match(/^\/api\/interviews\/(\w+)$/)) && m === "PUT" && !isAdmin(me)) {

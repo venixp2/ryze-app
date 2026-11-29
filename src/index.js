@@ -183,7 +183,23 @@ const SEED_BATCHES = [
       { name: "Mike", title: "Marketing Associate", role: "rep", jd: false, convos: false }
   ] }
 ];
+// One-time edits to existing people. Each runs once (tracked by its flag).
+const PATCHES = [
+  // Sabrina: keep full CEO access (role owner) but hide the "CEO" title from everyone
+  { flag: "patch_sabrina_title1", fn: us => { const x = us.find(y => y.name.toLowerCase() === "sabrina"); if (!x) return false; delete x.title; return true; } }
+];
+async function runPatches(env) {
+  const todo = [];
+  for (const pt of PATCHES) if (!(await env.XE_DATA.get(pt.flag))) todo.push(pt);
+  if (!todo.length) return;
+  const us = await users(env);
+  let changed = false;
+  for (const pt of todo) if (pt.fn(us)) { changed = true; pt.done = true; }
+  if (changed) await env.XE_DATA.put("users", JSON.stringify(us));
+  for (const pt of todo) if (pt.done) await env.XE_DATA.put(pt.flag, String(Date.now()));
+}
 async function seedTeams(env) {
+  await runPatches(env);
   const todo = [];
   for (const b of SEED_BATCHES) if (!(await env.XE_DATA.get(b.flag))) todo.push(b);
   if (!todo.length) return;

@@ -212,7 +212,8 @@ const PATCHES = [
   { flag: "patch_sabrina_title1", fn: us => { const x = us.find(y => y.name.toLowerCase() === "sabrina"); if (!x) return false; delete x.title; return true; } },
   // Yakeen and Joshua are Junior Directors (not ASM). Same access level: rep with leader (jd) rights.
   { flag: "patch_jd_yakeen1", fn: us => toJD(us, "yakeen") },
-  { flag: "patch_jd_joshua1", fn: us => toJD(us, "joshua") }
+  { flag: "patch_jd_joshua1", fn: us => toJD(us, "joshua") },
+  { flag: "patch_jd_josh1", fn: us => toJD(us, "josh") }
 ];
 function toJD(us, first) {
   const xs = us.filter(y => y.role !== "owner" && y.name.toLowerCase().split(/\s+/)[0] === first);

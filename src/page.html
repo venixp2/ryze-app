@@ -246,12 +246,12 @@ const perSeg=()=>'<div class="seg">'+PER.map(([k,l])=>`<button data-act="per" da
 
 // ---------- views ----------
 function ring(l,v,txt){return `<div class="ringc"><div class="ring" style="--p:${v==null?0:Math.min(100,v*100).toFixed(0)}"><b>${txt}</b></div><span class="lbl">${l}</span></div>`}
-function pcts(a){return `<div class="rings">${ring('Real talk → Pres',a.tp,pct(a.tp))}${ring('Pres → Close',a.pc,pct(a.pc))}${ring('Close → Credit check',a.cc2,pct(a.cc2))}${ring('Credit check → Sale',a.cs,pct(a.cs))}${ring('Overall funnel',a.overall==null?null:a.overall*4,pct(a.overall))}<div class="ringc"><div class="ring" style="--p:0"><b>${loa(a.loa)}</b></div><span class="lbl">Talks per sale</span></div></div>`}
+function pcts(a){return `<div class="rings">${ring('Real talk → Pres',a.tp,pct(a.tp))}${ring('Pres → Close',a.pc,pct(a.pc))}${ring('Close → MSC',a.cc2,pct(a.cc2))}${ring('MSC → Sale',a.cs,pct(a.cs))}${ring('Overall funnel',a.overall==null?null:a.overall*4,pct(a.overall))}<div class="ringc"><div class="ring" style="--p:0"><b>${loa(a.loa)}</b></div><span class="lbl">Talks per sale</span></div></div>`}
 function pctsOld(a){return `<div class="pcts">
 <div class="pc"><span class="lbl">Real talk → Pres</span><b>${pct(a.tp)}</b></div>
 <div class="pc"><span class="lbl">Pres → Close</span><b>${pct(a.pc)}</b></div>
-<div class="pc"><span class="lbl">Close → Credit check</span><b>${pct(a.cc2)}</b></div>
-<div class="pc"><span class="lbl">Credit check → Sale</span><b>${pct(a.cs)}</b></div>
+<div class="pc"><span class="lbl">Close → MSC</span><b>${pct(a.cc2)}</b></div>
+<div class="pc"><span class="lbl">MSC → Sale</span><b>${pct(a.cs)}</b></div>
 <div class="pc"><span class="lbl">Overall funnel</span><b class="red">${pct(a.overall)}</b></div>
 <div class="pc"><span class="lbl">Law of average</span><b>${loa(a.loa)}<small style="font-size:12px;color:var(--mu)"> talks / sale</small></b></div></div>`}
 function pkey(o){const p=o.product||'',sg=(String(o.code||'').match(/^\d+([BC])/)||[])[1]||'B';return NOSEG.includes(p)?p:sg+p}
@@ -352,7 +352,7 @@ function officeWeekChart(os,title){const ds=wkDays(),t=today(),vals=ds.map(d=>d>
 let mf=null;
 function metricsCharts(){const teams=teamsOf().filter(t=>t!=='Admin'&&canTeam(t));if(!teams.length)return '';if(!mf||!teams.includes(mf))mf=teams.includes(B.me.team)?B.me.team:teams[0];
   const ds=wkDays(),t=today(),rows=B.metrics.filter(m=>ds.includes(m.date)&&inT(m,mf)),per=ds.map(d=>agg(rows.filter(m=>m.date===d)));
-  const defs=[['tp','Talk to → Presentation'],['pc','Presentation → Close'],['cc2','Close → Credit check'],['cs','Credit check → Sale']];
+  const defs=[['tp','Talk to → Presentation'],['pc','Presentation → Close'],['cc2','Close → MSC'],['cs','MSC → Sale']];
   let h=`<h2>Week at a glance</h2><div class="sub">Funnel conversion by day. 100% is the top of each chart.</div><div class="seg" style="margin-top:10px">`+teams.map(x=>`<button data-act="mf" data-v="${esc(x)}" class="${mf===x?'on':''}">${esc(TN(x))}</button>`).join('')+`</div><div class="grid gA" style="margin-top:12px">`;
   defs.forEach(([k,l],i)=>{const vals=per.map((a,j)=>ds[j]>t||a[k]==null?null:Math.round(a[k]*1000)/10);
     h+=`<div class="card"><b>${l}</b>${svgLine({labels:DAYL,series:[{name:l,color:PAL[i],vals}],yMax:100,yStep:20,fmt:v=>v+'%',pointLabels:true,label:l})}</div>`});
@@ -459,7 +459,7 @@ function vTeam(){
   us.forEach(u=>{const a=agg(ms.filter(m=>m.name===u.name));
     h+=`<div class="card"><div class="row between"><h3>${esc(u.name)}</h3><span class="tag">${u.emoji?esc(u.emoji)+' '+esc(u.team):esc(TN(u.team).trim())}</span></div>${u.title?`<div class="sub">${esc(u.title)}</div>`:''}${B.me.role==='owner'?`<button class="btn ghost sm" style="margin-top:8px" data-act="entries" data-n="${esc(u.name)}">Manage entries</button>`:''}
     <div class="mini"><div><b>${a.realTalk}</b><span>Real talk</span></div><div><b>${a.pres}</b><span>Pres</span></div><div><b>${a.closes}</b><span>Closes</span></div><div><b>${a.sales}</b><span>Sales</span></div></div>
-    <div class="pcts"><div class="pc"><span class="lbl">Talk → Pres</span><b>${pct(a.tp)}</b></div><div class="pc"><span class="lbl">Pres → Close</span><b>${pct(a.pc)}</b></div><div class="pc"><span class="lbl">Close → CC</span><b>${pct(a.cc2)}</b></div><div class="pc"><span class="lbl">CC → Sale</span><b>${pct(a.cs)}</b></div><div class="pc"><span class="lbl">Overall</span><b class="red">${pct(a.overall)}</b></div><div class="pc"><span class="lbl">Talks / sale</span><b>${loa(a.loa)}</b></div></div></div>`});
+    <div class="pcts"><div class="pc"><span class="lbl">Talk → Pres</span><b>${pct(a.tp)}</b></div><div class="pc"><span class="lbl">Pres → Close</span><b>${pct(a.pc)}</b></div><div class="pc"><span class="lbl">Close → MSC</span><b>${pct(a.cc2)}</b></div><div class="pc"><span class="lbl">MSC → Sale</span><b>${pct(a.cs)}</b></div><div class="pc"><span class="lbl">Overall</span><b class="red">${pct(a.overall)}</b></div><div class="pc"><span class="lbl">Talks / sale</span><b>${loa(a.loa)}</b></div></div></div>`});
   return h+'</div>'}
 
 // ---- Log
@@ -477,7 +477,7 @@ function vLog(){
   <div class="two">${fld('talkTo','Talk to')}${fld('existing','Existing customer')}</div>
   <div class="note" style="margin:12px 0 0">Real talk to = Talk to − Existing: <b id="rt" class="red">${Math.max(0,v('talkTo')-v('existing'))}</b></div>
   <div class="two">${fld('pres','Presentations')}${fld('closes','Closes')}</div>
-  <div class="two">${fld('cc','Credit checks')}${fld('sales','Sales')}</div>
+  <div class="two">${fld('cc','MSC')}${fld('sales','Sales')}</div>
   <div id="ordbox"></div>
   <div class="sub" style="margin-top:6px">Apps today (only marked sales count): <b class="red">${lines}</b></div>
   <label>Win (optional)</label><textarea id="win">${esc(r.win||'')}</textarea>
@@ -777,14 +777,14 @@ function showForcedResult(iv,n){
   $('#fr_ns').onclick=async()=>{if(!confirm('Mark this interview as a no-show?'))return;try{await api('/api/interviews/'+iv.id,{method:'PUT',body:{status:'No-show'}});markDone(iv.id);closeModal();toast('Marked no-show');IV=null;RESBUSY=false;setTimeout(checkResults,600)}catch(e){toast(e.message)}}}
 let NOTES=null,mtm='all';
 async function loadNotes(){try{NOTES=await api('/api/notes')}catch(e){NOTES={}}render(true)}
-function weakest(a){const d=[['tp','Talk → Presentation'],['pc','Presentation → Close'],['cc2','Close → Credit check'],['cs','Credit check → Sale']].filter(([k])=>a[k]!=null).sort((x,y)=>a[x[0]]-a[y[0]]);return d[0]?{l:d[0][1],v:a[d[0][0]]}:null}
+function weakest(a){const d=[['tp','Talk → Presentation'],['pc','Presentation → Close'],['cc2','Close → MSC'],['cs','MSC → Sale']].filter(([k])=>a[k]!=null).sort((x,y)=>a[x[0]]-a[y[0]]);return d[0]?{l:d[0][1],v:a[d[0][0]]}:null}
 function vMatch(){
   if(!NOTES){loadNotes();return '<div class="empty">Loading…</div>'}
   const ms=rowsM(),teams=teamsOf().filter(t=>t!=='Admin'),us=B.users.filter(u=>u.role!=='admin'&&u.role!=='activations'&&(mtm==='all'||u.team===mtm||(u.show||[]).includes(mtm)));
   let h=`<h1>Matchups</h1><div class="sub">Each person's funnel, what to work on, and their latest wins and work-ons.</div>${perSeg()}<div class="seg"><button data-act="mtm" data-v="all" class="${mtm==='all'?'on':''}">Everyone</button>`+teams.map(t=>`<button data-act="mtm" data-v="${esc(t)}" class="${mtm===t?'on':''}">${esc(TN(t))}</button>`).join('')+'</div><div class="grid gA" style="margin-top:14px">';
   us.forEach(u=>{const a=agg(ms.filter(m=>m.name===u.name)),w=weakest(a),nt=(NOTES[u.name]||[]).slice(0,4);
     h+=`<div class="card"><div class="row between"><h3>${u.emoji?esc(u.emoji)+' ':''}${esc(u.name)}</h3><span class="tag">${esc(TN(u.team).trim())}</span></div>${u.title?`<div class="sub">${esc(u.title)}</div>`:''}
-    <div class="pcts" style="margin-top:8px"><div class="pc"><span class="lbl">Talk → Pres</span><b>${pct(a.tp)}</b></div><div class="pc"><span class="lbl">Pres → Close</span><b>${pct(a.pc)}</b></div><div class="pc"><span class="lbl">Close → CC</span><b>${pct(a.cc2)}</b></div><div class="pc"><span class="lbl">CC → Sale</span><b>${pct(a.cs)}</b></div><div class="pc"><span class="lbl">Overall</span><b class="red">${pct(a.overall)}</b></div><div class="pc"><span class="lbl">Sales</span><b>${a.sales}</b></div></div>
+    <div class="pcts" style="margin-top:8px"><div class="pc"><span class="lbl">Talk → Pres</span><b>${pct(a.tp)}</b></div><div class="pc"><span class="lbl">Pres → Close</span><b>${pct(a.pc)}</b></div><div class="pc"><span class="lbl">Close → MSC</span><b>${pct(a.cc2)}</b></div><div class="pc"><span class="lbl">MSC → Sale</span><b>${pct(a.cs)}</b></div><div class="pc"><span class="lbl">Overall</span><b class="red">${pct(a.overall)}</b></div><div class="pc"><span class="lbl">Sales</span><b>${a.sales}</b></div></div>
     ${w?`<div class="note" style="margin:10px 0 0"><b>Focus on:</b> ${esc(w.l)} <span class="sub">(${pct(w.v)})</span></div>`:'<div class="sub" style="margin-top:10px">No numbers logged in this period.</div>'}
     ${nt.length?nt.map(e=>`<div style="margin-top:10px"><div class="sub"><b>${fmtD(e.date)}</b></div>${e.win?`<div>🏆 <b>Win:</b> ${esc(e.win)}</div>`:''}${e.workOn?`<div>🎯 <b>Work on:</b> ${esc(e.workOn)}</div>`:''}${e.homework?`<div>📚 <b>Homework:</b> ${esc(e.homework)}</div>`:''}${!e.win&&!e.workOn&&!e.homework?'<div class="sub">No notes that day.</div>':''}</div>`).join(''):'<div class="sub" style="margin-top:10px">No wins or work-ons logged yet.</div>'}</div>`});
   return h+'</div>'}

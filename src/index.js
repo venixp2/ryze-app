@@ -597,6 +597,38 @@ export default {
         return J({ ok: true, id, rec });
       }
     }
+    // "Update interviews": bulk upsert from ApplicantStream (run by Claude from the owner's signed-in browser).
+    // Each item has ext = ApplicantStream's id for that interview, so re-running updates instead of duplicating.
+    // Only schedule fields and status come from ApplicantStream; interviewer, shadow and notes set in RYZE are kept.
+    if (p === "/api/interviews/sync" && m === "POST") {
+      if (!(me.role === "owner" || me.role === "manager")) return J({ error: "no" }, 403);
+      const b = await req.json().catch(() => ({})), items = Array.isArray(b.items) ? b.items.slice(0, 600) : [];
+      const ST = ["Scheduled", "Showed", "No-show", "Hired", "Not hired", "BOB"], map = (await env.XE_DATA.get("ivext", "json")) || {};
+      let added = 0, updated = 0, same = 0, skipped = 0;
+      for (const x of items) {
+        const ext = str(x.ext, 80).trim(), name = str(x.name, 100).trim();
+        if (!ext || !name || !isDate(x.date)) { skipped++; continue; }
+        const round = x.round === 2 || x.round === "2" ? 2 : 1, status = ST.includes(x.status) ? x.status : "Scheduled";
+        const cur = map[ext] ? await env.XE_DATA.get("i:" + map[ext], "json") : null;
+        if (cur) {
+          const before = JSON.stringify(cur);
+          cur.name = name; cur.date = x.date; if (x.time !== undefined) cur.time = str(x.time, 10); cur.round = round;
+          if (x.role) cur.role = str(x.role, 100);
+          // never move a final decision made in RYZE (Hired / Not hired / BOB) back to an earlier status
+          if (!["Hired", "Not hired", "BOB"].includes(cur.status) || ["Hired", "Not hired", "BOB"].includes(status)) cur.status = status;
+          if (JSON.stringify(cur) === before) { same++; continue; }
+          await env.XE_DATA.put("i:" + cur.id, JSON.stringify(cur), { metadata: cur }); updated++;
+        } else {
+          const id = rid(), rec = { id, name, date: x.date, time: str(x.time, 10), role: str(x.role, 100), interviewer: "", shadow: "", status, round, notes: str(x.notes, 800), by: "ApplicantStream", src: "AS", ext, hasResume: false };
+          await env.XE_DATA.put("i:" + id, JSON.stringify(rec), { metadata: rec }); map[ext] = id; added++;
+        }
+      }
+      await env.XE_DATA.put("ivext", JSON.stringify(map));
+      const info = { ts: Date.now(), by: me.name, added, updated, same, skipped, range: str(b.range, 60) };
+      await env.XE_DATA.put("ivsync", JSON.stringify(info));
+      return J({ ok: true, ...info });
+    }
+    if (p === "/api/interviews/sync" && m === "GET") return J((await env.XE_DATA.get("ivsync", "json")) || {});
     if ((mm = p.match(/^\/api\/interviews\/(\w+)$/)) && m === "PUT" && !isAdmin(me)) {
       const iv0 = await env.XE_DATA.get("i:" + mm[1], "json");
       if (!iv0) return J({ error: "gone" }, 404);

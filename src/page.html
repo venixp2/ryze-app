@@ -580,12 +580,12 @@ async function viewOrder(id){
   if(o.photo){$('#ph').innerHTML='<div class="sub">Loading photo…</div>';try{const r=await api('/api/photo/'+o.id+'?date='+o.date);$('#ph').innerHTML=`<img src="${r.data}">`}catch(e){$('#ph').innerHTML=''}}}
 // ---- Interviews
 let IV=null,IVF=null,IVT=0;
-async function loadIV(){IV=await api('/api/interviews');IVT=Date.now();render(true)}
+async function loadIV(){if(['owner','manager'].includes(B.me.role))api('/api/interviews/sync').then(x=>{window.IVSYNC=x}).catch(()=>{});IV=await api('/api/interviews');IVT=Date.now();render(true)}
 const IST=['Scheduled','Showed','No-show','Hired','Not hired','BOB'];const ISL={'Hired':'115 Hired','Not hired':'110 Not hired','BOB':'BOB · on board'};const isl=s=>ISL[s]||s;
 function vInt(){
   if(!IV){loadIV();return '<div class="empty">Loading interviews…</div>'}
   const t=today(),tm=addDays(t,1),ADM=['owner','manager','admin','activations'].includes(B.me.role);const SEE=ADM||B.me.jd;
-  let h=`<h1>Interviews</h1><div class="sub">${ADM?'Resumes, schedule, and who is hired':'Your interviews, with each resume and first round questionnaire.'}</div>${ADM?'<button class="btn" style="margin-top:12px" data-act="newiv">+ Add interview</button>':''}
+  let h=`<h1>Interviews</h1><div class="sub">${ADM?'Resumes, schedule, and who is hired':'Your interviews, with each resume and first round questionnaire.'}</div>${ADM&&window.IVSYNC&&IVSYNC.ts?`<div class="note ok" style="margin:12px 0 0">🔄 Synced from ApplicantStream ${new Date(IVSYNC.ts).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}: ${IVSYNC.added} added, ${IVSYNC.updated} updated${IVSYNC.range?' · '+esc(IVSYNC.range):''}</div>`:''}${ADM?'<button class="btn" style="margin-top:12px" data-act="newiv">+ Add interview</button>':''}
   <div class="seg">${[['upcoming','Upcoming'],['today','Today'],['tomorrow','Tomorrow'],['showed','Showed'],['noshow','No-show'],['hired','115 Hired'],['bob','BOB'],['not','110 Not hired'],['all','All']].map(([k,l])=>`<button data-act="ivs" data-v="${k}" class="${ivSel===k?'on':''}">${l}</button>`).join('')}</div>`;
   let rows=IV.slice();
   const f={upcoming:r=>r.date>=t&&r.status==='Scheduled',today:r=>r.date===t,tomorrow:r=>r.date===tm,showed:r=>['Showed','Hired','Not hired','BOB'].includes(r.status),noshow:r=>r.status==='No-show',hired:r=>r.status==='Hired',bob:r=>r.status==='BOB',not:r=>r.status==='Not hired',all:()=>true}[ivSel];

@@ -650,9 +650,10 @@ export default {
       return J({ ok: true, ...info });
     }
     // Assign the leader who will do a candidate's 2nd round. On a 1st round card it is saved as lead2 (carried to their
-    // 2nd round when it syncs); on a 2nd round card it is the interviewer. Owners, office managers and leaders can assign.
+    // 2nd round when it syncs); on a 2nd round card it is the interviewer. Only the owner can assign.
     if ((mm = p.match(/^\/api\/interviews\/(\w+)\/assign$/)) && m === "PUT") {
-      if (!(me.role === "owner" || me.role === "manager" || me.jd)) return J({ error: "Only leaders can assign" }, 403);
+      // only the owner assigns: not office managers, leaders, temporary CEO access, or an owner helping out as an associate
+      if (!(me.role === "owner" && !me.elevated && !/associate/i.test(me.title || ""))) return J({ error: "Only the owner can assign interviews" }, 403);
       const cur = await env.XE_DATA.get("i:" + mm[1], "json"); if (!cur) return J({ error: "gone" }, 404);
       const b = await req.json().catch(() => ({})), lead = str(b.leader, 60).trim();
       if (lead && !(await users(env)).some(u => u.name === lead)) return J({ error: "Pick someone from the list" }, 400);

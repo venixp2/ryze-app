@@ -29,7 +29,11 @@ async function listAll(env, prefix) {
   } while (cursor);
   return out;
 }
-const DEFAULT_PRICES = {"BNL":150,"CNL":80,"BAIR":130,"CAIR":50,"BFIBER":250,"CFIBER":150,"BBYOD":20,"CBYOD":20,"INSEEGO":130,"VOIP":50,"DTV":0,"LTW":0};
+// BOX Energy (Smart Circle comp grid effective sale date 9/7). Pay = what the rep earns per sale = 40% of the base payout.
+// Base payout: Electric (>=10k kWh, <24 mo forward start) BF1 $300, BF2 $275, BF3 $210, BF4 $190.
+// Gas (>=1k therms, <24 mo forward start) BF1 $200, BF2 $125, BF3 $75. Ancillary (smaller or >=24 mo forward start) BF1 $150, BF2 $100, BF3 $75, BF4 $50.
+const DEFAULT_PRICES = {"ELEC1":120,"ELEC2":110,"ELEC3":84,"ELEC4":76,"GAS1":80,"GAS2":50,"GAS3":30,"ANC1":60,"ANC2":40,"ANC3":30,"ANC4":20};
+const REP_SHARE = 0.4; // reps earn 40% of what the office is paid, so office revenue = pay / 0.4
 const canSee = (me, name) => me.role === "owner" || me.name === name;
 const canView = (me, name) => canSee(me, name) || me.role === "activations";
 const isAdmin = me => me.role === "owner" || me.role === "manager" || me.role === "admin" || me.role === "activations";
@@ -45,9 +49,9 @@ const POSITIONS = {
   "Activations Specialist": { role: "activations", jd: false },
   "Office Manager (sees everything)": { role: "manager", jd: true }
 };
-const DEFAULT_PRODUCTS = [{ key: "NL", name: "New line", split: true }, { key: "BYOD", name: "Bring your own device", split: true }, { key: "AIR", name: "Internet Air", split: true }, { key: "FIBER", name: "Fiber", split: true }, { key: "INSEEGO", name: "Inseego hotspot", split: false }, { key: "VOIP", name: "VoIP", split: false }, { key: "DTV", name: "DirecTV", split: false }, { key: "LTW", name: "Landline to wireless", split: false }];
+const DEFAULT_PRODUCTS = [{ key: "ELEC1", name: "Electric BF1", split: false }, { key: "ELEC2", name: "Electric BF2", split: false }, { key: "ELEC3", name: "Electric BF3", split: false }, { key: "ELEC4", name: "Electric BF4", split: false }, { key: "GAS1", name: "Gas BF1", split: false }, { key: "GAS2", name: "Gas BF2", split: false }, { key: "GAS3", name: "Gas BF3", split: false }, { key: "ANC1", name: "Ancillary BF1", split: false }, { key: "ANC2", name: "Ancillary BF2", split: false }, { key: "ANC3", name: "Ancillary BF3", split: false }, { key: "ANC4", name: "Ancillary BF4", split: false }];
 const PRESETS = {
-  ryze: { appName: "RYZE", tagline: "", unit: "apps", accent: "#2f7bff", theme: "navy", teamEmoji: {}, segB: "Business", segC: "Consumer", saleEmoji: "💸", eodMark: "📊", terrPct: 2, restMin: 60, restIdeal: 90, standardDays: 5 },
+  ryze: { appName: "RYZE", tagline: "", unit: "apps", accent: "#2f7bff", theme: "navy", teamEmoji: {}, segB: "Business", segC: "Consumer", saleEmoji: "💸", eodMark: "📊", terrPct: 2, restMin: 60, restIdeal: 90, standardDays: 5, tiers: [{ min: 4, amount: 75 }, { min: 7, amount: 100 }, { min: 10, amount: 150 }, { min: 13, amount: 200 }] },
   cortex: { appName: "Cortex", tagline: "X ENTERPRISES", unit: "apps", accent: "#e11d2e", theme: "noir", teamEmoji: { MTM: "🏦", SilentKillers: "🤫", GetLit: "🔥", Cerdafied: "⚡️", "❌": "❌", "NOSCOPE🎯": "" }, segB: "Business", segC: "Consumer", saleEmoji: "", eodMark: "❌ ❌", terrPct: 2, restMin: 60, restIdeal: 90, standardDays: 5, tiers: [{ min: 4, amount: 20 }, { min: 5, amount: 30 }, { min: 7, amount: 45 }, { min: 9, amount: 65 }, { min: 12, amount: 85 }] }
 };
 const presetOf = req => /(^|\.)cortex-hq\.pages\.dev$/.test(new URL(req.url).hostname) ? "cortex" : "ryze";
@@ -198,7 +202,17 @@ async function runPatches(env) {
   if (changed) await env.XE_DATA.put("users", JSON.stringify(us));
   for (const pt of todo) if (pt.done) await env.XE_DATA.put(pt.flag, String(Date.now()));
 }
+// One-time switch from AT&T to BOX Energy: replaces saved products and pay, and clears saved AT&T tiers.
+async function boxSwitch(env) {
+  if (await env.XE_DATA.get("box_switch1")) return;
+  await env.XE_DATA.put("products", JSON.stringify(DEFAULT_PRODUCTS));
+  await env.XE_DATA.put("prices", JSON.stringify(DEFAULT_PRICES));
+  const c = (await env.XE_DATA.get("config", "json")) || {};
+  if (c.tiers) { delete c.tiers; await env.XE_DATA.put("config", JSON.stringify(c)); }
+  await env.XE_DATA.put("box_switch1", String(Date.now()));
+}
 async function seedTeams(env) {
+  await boxSwitch(env);
   await runPatches(env);
   const todo = [];
   for (const b of SEED_BATCHES) if (!(await env.XE_DATA.get(b.flag))) todo.push(b);
@@ -292,9 +306,9 @@ export default {
             const ms = (await listAll(env, "m:")).map(k => k.metadata).filter(Boolean);
       const os = (await listAll(env, "o:")).map(k => k.metadata).filter(Boolean);
       const prices = (await env.XE_DATA.get("prices", "json")) || DEFAULT_PRICES;
-      // office revenue per day = everyone's pay x 2 (the owner's pay is already doubled, so he is not doubled again). Visible to everyone.
+      // office revenue per day = everyone's pay / REP_SHARE (40%). Visible to everyone.
       const PRODS = await getProducts(env), cfg = await getCfg(env), NOSEG = PRODS.filter(x => !x.split).map(x => x.key), rev = {};
-      os.forEach(o => { if (o.sale === false) return; const sg = (String(o.code || "").match(/^\d+([BC])/) || [])[1] || "B"; rev[o.date] = (rev[o.date] || 0) + 2 * (prices[NOSEG.includes(o.product) ? o.product : sg + o.product] || 0) * (o.lines || 1); });
+      os.forEach(o => { if (o.sale === false) return; const sg = (String(o.code || "").match(/^\d+([BC])/) || [])[1] || "B"; rev[o.date] = (rev[o.date] || 0) + (1 / REP_SHARE) * (prices[NOSEG.includes(o.product) ? o.product : sg + o.product] || 0) * (o.lines || 1); });
       if (me.role === "owner" || me.role === "manager" || me.role === "admin" || me.role === "activations" || me.seeAll) return J({ me, users: us, metrics: ms, orders: os, prices, revenue: rev, products: PRODS, cfg, std: await stdBoard(env, me) });
       // production (orders) is office-wide for everyone; funnel metrics stay with your own team, other teams appear as one combined row per day
       const mine = ms.filter(r => r.team === me.team), oth = {};
@@ -349,7 +363,7 @@ export default {
       if (b.first && !b.photo) return J({ error: "A photo of the order is required" }, 400);
       if (me.role !== "admin" && me.role !== "activations" && !(await env.XE_DATA.get("std:" + weekStartOf(b.date) + ":" + me.name))) return J({ error: "Submit your Standard for this week first (Your Standard tab)" }, 409);
       const id = rid();
-      const rec = { id, name: me.name, team: me.team, date: b.date, ts: Date.now(), customer: str(b.customer, 120), zip: str(b.zip, 12), biz: str(b.biz, 120), product: str(b.product, 60), lines: Math.max(1, num(b.lines, 99)), prevCarrier: str(b.prevCarrier, 60), prevAcct: str(b.prevAcct, 60), transferPin: str(b.transferPin, 30), ban: str(b.ban, 60), fanPin: str(b.fanPin, 30), notes: str(b.notes, 800), photo: !!b.photo, sale: b.sale !== false, code: str(b.code, 40), formId: /^\w{3,24}$/.test(b.formId || "") ? b.formId : id };
+      const rec = { id, name: me.name, team: me.team, date: b.date, ts: Date.now(), customer: str(b.customer, 120), zip: str(b.zip, 12), biz: str(b.biz, 120), product: str(b.product, 60), lines: Math.max(1, num(b.lines, 99)), prevCarrier: str(b.prevCarrier, 60), prevAcct: str(b.prevAcct, 60), transferPin: str(b.transferPin, 30), ban: str(b.ban, 60), fanPin: str(b.fanPin, 30), contractId: str(b.contractId, 30), supplier: str(b.supplier, 60), usage: str(b.usage, 20), term: str(b.term, 20), notes: str(b.notes, 800), photo: !!b.photo, sale: b.sale !== false, code: str(b.code, 40), formId: /^\w{3,24}$/.test(b.formId || "") ? b.formId : id };
       const meta = { id, name: me.name, team: me.team, date: b.date, product: rec.product, lines: rec.lines, sale: rec.sale, code: rec.code, formId: rec.formId };
       if (b.photo) { if (String(b.photo).length > 2400000) return J({ error: "Photo too large" }, 413); await env.XE_DATA.put("ph:" + id, String(b.photo)); }
       await env.XE_DATA.put("o:" + b.date + ":" + id, JSON.stringify(rec), { metadata: meta });
@@ -763,7 +777,7 @@ export default {
     if (p === "/api/prices" && m === "PUT") {
       if (me.role !== "owner") return J({ error: "no" }, 403);
       const b = await req.json().catch(() => ({})), cur = (await env.XE_DATA.get("prices", "json")) || DEFAULT_PRICES, out = { ...cur };
-      Object.keys(b).forEach(k => { if (/^[A-Z]{2,12}$/.test(k)) out[k] = num(b[k], 100000); }); // only the prices you send change; the rest keep their current value
+      Object.keys(b).forEach(k => { if (/^[A-Z][A-Z0-9]{1,11}$/.test(k)) out[k] = num(b[k], 100000); }); // only the prices you send change; the rest keep their current value
       await env.XE_DATA.put("prices", JSON.stringify(out));
       return J({ ok: true, prices: out });
     }

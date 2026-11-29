@@ -257,7 +257,7 @@ function pctsOld(a){return `<div class="pcts">
 function pkey(o){const p=o.product||'',sg=(String(o.code||'').match(/^\d+([BC])/)||[])[1]||'B';return NOSEG.includes(p)?p:sg+p}
 const rawMoney=o=>o.sale===false?0:((B.prices||{})[pkey(o)]||0)*(o.lines||1);
 const canRev=()=>!!B.revenue;
-// office revenue = everyone's pay x 2 (the owner already gets owner pay, so is not doubled again): that is 2 x the pay list for every sale
+// office revenue = everyone's pay / 40% (computed on the server), plus the full tier bonuses
 const revenue=()=>{const r=range();return Object.entries(B.revenue||{}).filter(([d])=>inR(d,r)).reduce((s,[,v])=>s+v,0)+officeBonus()};
 const money=o=>o.sale===false?0:((B.prices||{})[pkey(o)]||0)*(o.lines||1)*((UM()[o.name]||{}).payMult||1);
 const usd=n=>{n=Math.round(n*100)/100;return '$'+n.toLocaleString('en-US',{minimumFractionDigits:Number.isInteger(n)?0:2,maximumFractionDigits:2})};
@@ -295,7 +295,7 @@ function vHome(){
   let h=`<div class="greet"><div class="eyebrow">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div><h1 class="serif">${BDAY?'Happy birthday, '+esc(fn)+' 🎂':gt+', '+esc(fn)+'.'}</h1><div class="line">${BDAY?'Wishing you a legendary day from your whole team.':LINES[new Date().getDate()%LINES.length]}</div><div class="rule"></div></div><div class="sub" style="margin-top:12px">${esc(PER.find(p=>p[0]===period)[1])}${OFF?' (past)':''} · the whole office</div>${perSeg()}
   <div class="heros"><div class="hero"><span class="live"><i></i>Office · ${esc(PER.find(p=>p[0]===period)[1])}</span><div class="lbl" style="color:var(--t1);margin-top:10px">Office production</div><div class="big" data-count="${pr.apps}">${pr.apps}</div><div class="sub" style="color:var(--t1)">apps sold · ${pr.orders} orders</div></div>
   ${STAFF()?'':`<div class="hero mine"><span class="live" style="color:var(--t3)">${esc(B.me.name)}</span><div class="lbl" style="color:var(--t1);margin-top:10px">Your production</div><div class="big" data-count="${myP.apps}">${myP.apps}</div><div class="sub" style="color:var(--t1)">apps sold · ${share(myP.apps,pr.apps)} of office · ${usd(myMoney)}</div>${tierLine(B.me.name).replace('class="sub"','class="sub" style="color:var(--t1)"')}</div>`}</div>
-  ${canRev()?`<div class="card" style="margin-top:12px"><div class="lbl">💵 Office revenue · ${esc(PER.find(p=>p[0]===period)[1])}</div><div class="big" style="color:#fff">${usd(revenue())}</div><div class="sub">Everyone's pay times 2. The owner's pay is already included.</div></div>`:''}${badgesCard()}<h2>Office funnel</h2><div class="card">${pcts(a)}</div><h2>Teams</h2><div class="grid gA">`;
+  ${canRev()?`<div class="card" style="margin-top:12px"><div class="lbl">💵 Office revenue · ${esc(PER.find(p=>p[0]===period)[1])}</div><div class="big" style="color:#fff">${usd(revenue())}</div><div class="sub">What the office is paid: everyone's pay ÷ 40%, plus tier bonuses.</div></div>`:''}${badgesCard()}<h2>Office funnel</h2><div class="card">${pcts(a)}</div><h2>Teams</h2><div class="grid gA">`;
   teamsOf().forEach(t=>{const tm=B.metrics.filter(m=>inR(m.date,range())&&inT(m,t)),ta=agg(tm),tp=prod(os.filter(o=>inT(o,t)));
     const ppl=members(t).length;
     h+=`<div class="card team"><div class="row between"><h3>${esc(TN(t))}</h3><span class="tag">${ppl} ${ppl===1?'person':'people'}</span></div>
@@ -382,24 +382,27 @@ function vStd(){const st=B.std||{},mine=st.mine,days=(B.cfg&&B.cfg.standardDays)
   const all=st.all||{},lead=B.me.jd||['owner','manager'].includes(B.me.role);
   if(lead){const ppl=B.users.filter(u=>u.role!=='admin'&&u.role!=='activations');h+=`<h2>Everyone's Standard</h2><div class="card list">`+ppl.map(u=>{const s=all[u.name];return `<div class="row between"><span>${esc(u.name)} <span class="sub">${esc(TN(u.team).trim())}</span></span>${s?`<span><b>${s.daily}</b>/day <span class="sub">· ${s.weekly}/wk</span></span>`:'<span class="tag red">Not submitted</span>'}</div>`}).join('')+'</div>'}
   return h}
-// ---- tier bonuses (units per transaction, weekly) - Cortex
+// ---- tier bonuses (BOX volume bonus: all sales count toward the tier, paid per electric sale, weekly)
 const UNITCAT={AIR:'AIR',FIBER:'FIBER',NL:'NLBYOD',BYOD:'NLBYOD'};
-const TIERS_DEF=[{min:4,amount:20},{min:5,amount:30},{min:7,amount:45},{min:9,amount:65},{min:12,amount:85}];
+const TIERS_DEF=[{min:4,amount:75},{min:7,amount:100},{min:10,amount:150},{min:13,amount:200}];
 const tiersCfg=()=>(window.CFG&&Array.isArray(CFG.tiers)&&CFG.tiers.length?CFG.tiers:TIERS_DEF);
 const mondayOf=d=>addDays(d,-((new Date(d+'T12:00:00').getDay()+6)%7));
-function unitsOf(os){const f={};os.filter(o=>o.sale!==false).forEach(o=>{const c=UNITCAT[o.product];if(!c)return;const k=o.formId||o.id;(f[k]=f[k]||new Set()).add(c)});return Object.values(f).reduce((a,s)=>a+s.size,0)}
+function unitsOf(os){return os.filter(o=>o.sale!==false).reduce((a,o)=>a+(o.lines||1),0)}
+const isElec=k=>/^ELEC/.test(String(k||''));
+function elecOf(os){return os.filter(o=>o.sale!==false&&isElec(o.product)).reduce((a,o)=>a+(o.lines||1),0)}
+const weekElec=(name,wk)=>elecOf(B.orders.filter(o=>o.name===name&&o.date>=wk&&o.date<=addDays(wk,6)));
 function tierOf(u){const t=tiersCfg();let i=-1;t.forEach((x,j)=>{if(u>=x.min)i=j});return i<0?null:{n:i+1,amount:t[i].amount,min:t[i].min,next:t[i+1]||null}}
 const weekUnits=(name,wk)=>unitsOf(B.orders.filter(o=>o.name===name&&o.date>=wk&&o.date<=addDays(wk,6)));
 const bonusShare=name=>{const u=UM()[name];return Math.min(1,((u&&u.payMult)||1)/2)};
-function tierBonus(name,wk){const u=weekUnits(name,wk),t=tierOf(u);return {units:u,tier:t,amount:t?t.amount*bonusShare(name):0}}
+function tierBonus(name,wk){const u=weekUnits(name,wk),t=tierOf(u),e=weekElec(name,wk);return {units:u,elec:e,tier:t,amount:t?t.amount*e*bonusShare(name):0}}
 function mondaysFor(name){if(period==='today')return [];const r=range();
   if(period==='all'){const s=new Set();B.orders.filter(o=>o.name===name&&o.sale!==false).forEach(o=>s.add(mondayOf(o.date)));return [...s]}
   let m=mondayOf(r[0]);if(m<r[0])m=addDays(m,7);const out=[];while(m<=r[1]){out.push(m);m=addDays(m,7)}return out}
 const periodBonus=name=>IS_CX()?mondaysFor(name).reduce((a,m)=>a+tierBonus(name,m).amount,0):0;
-const officeBonus=()=>IS_CX()?B.users.filter(u=>u.role!=='admin'&&u.role!=='activations').reduce((a,u)=>a+mondaysFor(u.name).reduce((b,m)=>{const t=tierOf(weekUnits(u.name,m));return b+(t?t.amount:0)},0),0):0;
+const officeBonus=()=>IS_CX()?B.users.filter(u=>u.role!=='admin'&&u.role!=='activations').reduce((a,u)=>a+mondaysFor(u.name).reduce((b,m)=>{const t=tierOf(weekUnits(u.name,m));return b+(t?t.amount*weekElec(u.name,m):0)},0),0):0;
 function tierLine(name){if(!IS_CX())return '';const wk=period==='week'?range()[0]:mondayOf(today()),tb=tierBonus(name,wk),t=tb.tier,nx=t?t.next:tiersCfg()[0],lab=(period==='week'&&OFF!==0)?'that week':'this week';
-  if(!t)return `<div class="sub" style="margin-top:6px">🏅 ${tb.units} unit${tb.units===1?'':'s'} ${lab}${nx?' · '+Math.max(0,nx.min-tb.units)+' more to Tier 1':''}</div>`;
-  return `<div style="margin-top:6px"><span class="tag" style="background:rgba(245,184,61,.18);border-color:#f5b83d;color:#fff">🏅 Tier ${t.n}</span> <span class="sub">${tb.units} units ${lab} · ${usd(tb.amount)} bonus${nx?' · '+Math.max(0,nx.min-tb.units)+' more to Tier '+(t.n+1):''}</span></div>`}
+  if(!t)return `<div class="sub" style="margin-top:6px">🏅 ${tb.units} sale${tb.units===1?'':'s'} ${lab}${nx?' · '+Math.max(0,nx.min-tb.units)+' more to Tier 1':''}</div>`;
+  return `<div style="margin-top:6px"><span class="tag" style="background:rgba(245,184,61,.18);border-color:#f5b83d;color:#fff">🏅 Tier ${t.n}</span> <span class="sub">${tb.units} sales ${lab} · ${tb.elec} electric · ${usd(tb.amount)} bonus${nx?' · '+Math.max(0,nx.min-tb.units)+' more to Tier '+(t.n+1):''}</span></div>`}
 function vProd(){
   const os=rowsO(),r=range();let h=`<h1>Production</h1><div class="sub">Built automatically from logged orders</div>${perSeg()}`;
   const BDG=badges();const t=prod(os);h+=`<div class="grid g3"><div class="card kpi"><div class="lbl">Team total apps</div><div class="big red">${t.apps}</div></div><div class="card kpi"><div class="lbl">Orders</div><div class="big">${t.orders}</div></div>${canRev()?`<div class="card kpi"><div class="lbl">💵 Office revenue</div><div class="big" style="font-size:clamp(28px,5vw,48px)">${usd(revenue())}</div></div>`:''}<div class="card kpi"><div class="lbl">Per day avg</div><div class="big">${(()=>{const days=new Set(os.map(o=>o.date)).size;return days?(t.apps/days).toFixed(1):'0'})()}</div></div></div>`;
@@ -505,12 +508,10 @@ function openOrder(){
   <label>Products in this sale *</label><div id="o_rows"></div>
   <div class="note" style="margin:12px 0 0">Order: <b id="o_code" class="red"></b></div>
   <label style="display:flex;gap:10px;align-items:center;text-transform:none;letter-spacing:0;font-size:15px;color:var(--tx);margin-top:14px"><input type="checkbox" id="o_sale" checked style="width:24px;min-height:24px"> Marked as a sale (only sales count as apps)</label>
-  <label>Previous carrier</label><select id="o_pc">${CARRIERS.map(c=>`<option>${c}</option>`).join('')}</select>
-  <div class="two"><div><label>Prev. account #</label><input id="o_pa"></div><div><label>Transfer PIN</label><input id="o_tp"></div></div>
-  <div class="two"><div><label>AT&amp;T BAN</label><input id="o_ban"></div><div><label>AT&amp;T FAN PIN</label><input id="o_fan"></div></div>
-  <label>Notes</label><textarea id="o_n" placeholder="Multiple carriers? Which numbers go where?"></textarea>
+  <div class="two"><div><label>Contract ID</label><input id="o_cid" inputmode="numeric" placeholder="e.g. 308348"></div><div><label>Supplier</label><select id="o_sup"><option></option><option>Constellation</option><option>Santanna</option><option>Other</option></select></div></div>
+  <div class="two"><div><label>Usage (kWh or therms)</label><input id="o_use" inputmode="numeric" placeholder="e.g. 25000"></div><div><label>Term</label><select id="o_term"><option></option><option>12 months</option><option>24 months</option><option>36+ months</option></select></div></div>
+  <label>Notes</label><textarea id="o_n" placeholder="Anything the office should know about this contract"></textarea>
   <label>Photo of the order *</label><input id="o_ph" type="file" accept="image/*"><img id="o_pv" class="hide">
-  <div class="note" style="margin-top:14px">Account numbers and PINs are only visible to you and the CEO.</div>
   <button class="btn" id="o_save">Submit order</button>`;
   $('#modal').classList.remove('hide');orderRowsRefresh();
   $('#o_rows').addEventListener('change',e=>{if(e.target.dataset.orow==='q'){OROWS[+e.target.dataset.i].q=Math.max(0,+e.target.value||0);orderRowsRefresh()}});
@@ -520,7 +521,7 @@ function openOrder(){
     const g=i=>$('#'+i).value,formId='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     $('#o_save').disabled=true;
     try{let first=true;const sale=(window._sale=$('#o_sale').checked);
-      if(!chosen().length){toast('Pick at least one product');$('#o_save').disabled=false;return}if(!window._ph){toast('Take a photo of the order first');$('#o_save').disabled=false;return}for(const r of chosen()){const resp=await api('/api/orders',{method:'POST',body:{formId,date:g('o_d'),customer:g('o_c'),zip:g('o_z'),biz:g('o_b'),product:r.p,code:rowCode(r),sale,lines:Math.max(1,+r.q||1),prevCarrier:g('o_pc'),prevAcct:g('o_pa'),transferPin:g('o_tp'),ban:g('o_ban'),fanPin:g('o_fan'),notes:g('o_n'),photo:first?window._ph:null,first}});first=false;
+      if(!chosen().length){toast('Pick at least one product');$('#o_save').disabled=false;return}if(!window._ph){toast('Take a photo of the order first');$('#o_save').disabled=false;return}for(const r of chosen()){const resp=await api('/api/orders',{method:'POST',body:{formId,date:g('o_d'),customer:g('o_c'),zip:g('o_z'),biz:g('o_b'),product:r.p,code:rowCode(r),sale,lines:Math.max(1,+r.q||1),contractId:g('o_cid'),supplier:g('o_sup'),usage:g('o_use'),term:g('o_term'),notes:g('o_n'),photo:first?window._ph:null,first}});first=false;
         const o=resp.rec;o.ts=Date.now();LO.push(o);if(OLIST)OLIST.unshift(o)}
       toast('Order logged ✓');if(sale){confetti(['💸',emojiOf(B.me.name,B.me.team,B.me.emoji)]);PULSE=null}
       closeModal();await refresh();if(tab==='log'){const keep={};['talkTo','existing','pres','closes','cc','sales','ps','win','workOn','homework','leader'].forEach(i=>keep[i]=$('#'+i)?.value);LREC={...(LREC||{}),...keep,existing:keep.existing};render(true);const pe=$('#ps');if(pe&&!pe.value.trim())pe.value=codesOf(myOrders(LD))}}
@@ -544,7 +545,7 @@ async function viewOrder(id){
   const o0=OLIST.find(x=>x.id===id);if(!o0)return;const FG=OLIST.filter(x=>(x.formId||x.id)===(o0.formId||o0.id)),o={...(FG.find(x=>x.photo)||o0),code:FG.map(x=>x.code||(x.lines+x.product)).join(', ')};
   $('#sheet').innerHTML=`<div class="row between"><h2 style="margin:0">${esc(o.customer)}</h2><button class="btn ghost sm" data-act="close">Close</button></div>
   <div class="sub">${fmtD(o.date)} · ${esc(o.name)}</div><div class="list" style="margin-top:10px">
-  ${[['Order code',o.code||(o.lines+' '+o.product)],['Counts as sale',o.sale===false?'No':'Yes'],['Business type',o.biz],['Zip',o.zip],['Previous carrier',o.prevCarrier],['Prev. account #',o.prevAcct],['Transfer PIN',o.transferPin],['AT&T BAN',o.ban],['AT&T FAN PIN',o.fanPin],['Notes',o.notes]].filter(x=>x[1]).map(([k,v])=>`<div class="row between"><span class="lbl">${k}</span><span style="text-align:right">${esc(v)}</span></div>`).join('')}</div>
+  ${[['Order code',o.code||(o.lines+' '+o.product)],['Counts as sale',o.sale===false?'No':'Yes'],['Business type',o.biz],['Zip',o.zip],['Contract ID',o.contractId],['Supplier',o.supplier],['Usage',o.usage],['Term',o.term],['Previous carrier',o.prevCarrier],['Prev. account #',o.prevAcct],['Transfer PIN',o.transferPin],['AT&T BAN',o.ban],['AT&T FAN PIN',o.fanPin],['Notes',o.notes]].filter(x=>x[1]).map(([k,v])=>`<div class="row between"><span class="lbl">${k}</span><span style="text-align:right">${esc(v)}</span></div>`).join('')}</div>
   <div id="ph"></div>${B.me.role==='activations'?'':`<button class="btn ghost" style="margin-top:14px" data-act="delorder" data-id="${o0.id}">Delete this order</button>`}`;
   $('#modal').classList.remove('hide');
   if(o.photo){$('#ph').innerHTML='<div class="sub">Loading photo…</div>';try{const r=await api('/api/photo/'+o.id+'?date='+o.date);$('#ph').innerHTML=`<img src="${r.data}">`}catch(e){$('#ph').innerHTML=''}}}
@@ -687,7 +688,7 @@ function vSet(){
   <h2>Products</h2><div class="card"><div class="sub">Everything your office sells: rename it, set what it pays, add or remove products. Turn on the two-rate option when a product pays differently for the two customer types.</div><div id="prodlist">${(B.products||[]).map(prodRow).join('')}</div><div class="two" style="margin-top:14px"><button class="btn ghost" data-act="prodadd">+ Add product</button><button class="btn" data-act="prodsave">Save products</button></div></div>
   <h2>Teams</h2><div class="card"><div class="sub">Make teams and give each one an emoji. People pick their team when you add or edit them.</div><div id="teamlist">${allTeams().map(t=>teamRow(t,TEAM_EMOJI[t]||'')).join('')}</div><div class="two" style="margin-top:14px"><button class="btn ghost" data-act="teamadd">+ Add team</button><button class="btn" data-act="teamsave">Save teams</button></div></div>
   <h2>Conversation types</h2><div class="card"><div class="sub">Rename or rewrite any type, or add new ones. Types keep their numbers, so past conversations stay matched.</div><div id="ctlist">${CT.map(ctRow).join('')}</div><div class="two" style="margin-top:14px"><button class="btn ghost" data-act="ctadd">+ Add type</button><button class="btn" data-act="ctsave">Save types</button></div></div>
-${IS_CX()?`<h2>Tier bonuses</h2><div class="card"><div class="sub">Units per week: each transaction counts one unit for each product type in it (AIR, FIBER, NL/BYOD). The bonus is the full office payout. People get their pay share of it (50% for everyone but the owner).</div><div id="tierlist">${tiersCfg().map((t,i)=>`<div class="two" data-tr2 style="margin-top:10px"><div><label>Tier ${i+1} starts at (units)</label><input data-tmin type="number" inputmode="numeric" value="${t.min}"></div><div><label>Full bonus ($)</label><input data-tamt type="number" inputmode="decimal" value="${t.amount}"></div></div>`).join('')}</div><button class="btn" data-act="tiersave" style="margin-top:14px">Save tiers</button></div>`:''}
+${IS_CX()?`<h2>Tier bonuses</h2><div class="card"><div class="sub">BOX volume bonus. Every sale in the week counts toward the tier. The bonus pays per electric sale (gas and ancillary count toward the tier but earn no bonus). Amounts are the full office bonus. Reps get their share of it (50%).</div><div id="tierlist">${tiersCfg().map((t,i)=>`<div class="two" data-tr2 style="margin-top:10px"><div><label>Tier ${i+1} starts at (sales)</label><input data-tmin type="number" inputmode="numeric" value="${t.min}"></div><div><label>Bonus per electric sale ($)</label><input data-tamt type="number" inputmode="decimal" value="${t.amount}"></div></div>`).join('')}</div><button class="btn" data-act="tiersave" style="margin-top:14px">Save tiers</button></div>`:''}
   <h2>Positions</h2><div class="card"><div class="sub">Name the positions anything you want and choose what each one can do. Changing a position here does not move people who already have it.</div><div id="poslist">${(window.POSL||[]).map(posRow).join('')||'<div class="sub">Loading…</div>'}</div><div class="two" style="margin-top:14px"><button class="btn ghost" data-act="posadd">+ Add position</button><button class="btn" data-act="possave">Save positions</button></div></div>`}
 let RET=null,retR='all';
 async function loadRet(){try{RET=await api('/api/retention?range='+retR)}catch(e){RET={error:e.message}}render(true)}

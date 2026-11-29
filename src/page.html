@@ -480,9 +480,9 @@ function vLog(){
   <div class="two">${fld('cc','MSC')}${fld('sales','Sales')}</div>
   <div id="ordbox"></div>
   <div class="sub" style="margin-top:6px">Apps today (only marked sales count): <b class="red">${lines}</b></div>
-  <label>Win (optional)</label><textarea id="win">${esc(r.win||'')}</textarea>
-  <label>Work-on (optional)</label><textarea id="workOn">${esc(r.workOn||'')}</textarea>
-  <label>Homework (optional)</label><textarea id="homework">${esc(r.homework||'')}</textarea>
+  <label>Major Positive (optional)</label><textarea id="win">${esc(r.win||'')}</textarea>
+  <label>Major Positive 2 (optional)</label><textarea id="workOn">${esc(r.workOn||'')}</textarea>
+  <label>Work on (optional)</label><textarea id="homework">${esc(r.homework||'')}</textarea>
   <label>Leader feedback (optional)</label><textarea id="leader">${esc(r.leader||'')}</textarea>
   <button class="btn" id="savem" style="margin-top:18px">Save my metrics</button></div>`+(IS_CX()&&!(B.me.jd||B.me.role==='manager')?metricsCharts():'')}
 function ordBox(){
@@ -781,12 +781,12 @@ function weakest(a){const d=[['tp','Talk → Presentation'],['pc','Presentation 
 function vMatch(){
   if(!NOTES){loadNotes();return '<div class="empty">Loading…</div>'}
   const ms=rowsM(),teams=teamsOf().filter(t=>t!=='Admin'),us=B.users.filter(u=>u.role!=='admin'&&u.role!=='activations'&&(mtm==='all'||u.team===mtm||(u.show||[]).includes(mtm)));
-  let h=`<h1>Matchups</h1><div class="sub">Each person's funnel, what to work on, and their latest wins and work-ons.</div>${perSeg()}<div class="seg"><button data-act="mtm" data-v="all" class="${mtm==='all'?'on':''}">Everyone</button>`+teams.map(t=>`<button data-act="mtm" data-v="${esc(t)}" class="${mtm===t?'on':''}">${esc(TN(t))}</button>`).join('')+'</div><div class="grid gA" style="margin-top:14px">';
+  let h=`<h1>Matchups</h1><div class="sub">Each person's funnel, what to work on, and their latest major positives and work-ons.</div>${perSeg()}<div class="seg"><button data-act="mtm" data-v="all" class="${mtm==='all'?'on':''}">Everyone</button>`+teams.map(t=>`<button data-act="mtm" data-v="${esc(t)}" class="${mtm===t?'on':''}">${esc(TN(t))}</button>`).join('')+'</div><div class="grid gA" style="margin-top:14px">';
   us.forEach(u=>{const a=agg(ms.filter(m=>m.name===u.name)),w=weakest(a),nt=(NOTES[u.name]||[]).slice(0,4);
     h+=`<div class="card"><div class="row between"><h3>${u.emoji?esc(u.emoji)+' ':''}${esc(u.name)}</h3><span class="tag">${esc(TN(u.team).trim())}</span></div>${u.title?`<div class="sub">${esc(u.title)}</div>`:''}
     <div class="pcts" style="margin-top:8px"><div class="pc"><span class="lbl">Talk → Pres</span><b>${pct(a.tp)}</b></div><div class="pc"><span class="lbl">Pres → Close</span><b>${pct(a.pc)}</b></div><div class="pc"><span class="lbl">Close → MSC</span><b>${pct(a.cc2)}</b></div><div class="pc"><span class="lbl">MSC → Sale</span><b>${pct(a.cs)}</b></div><div class="pc"><span class="lbl">Overall</span><b class="red">${pct(a.overall)}</b></div><div class="pc"><span class="lbl">Sales</span><b>${a.sales}</b></div></div>
     ${w?`<div class="note" style="margin:10px 0 0"><b>Focus on:</b> ${esc(w.l)} <span class="sub">(${pct(w.v)})</span></div>`:'<div class="sub" style="margin-top:10px">No numbers logged in this period.</div>'}
-    ${nt.length?nt.map(e=>`<div style="margin-top:10px"><div class="sub"><b>${fmtD(e.date)}</b></div>${e.win?`<div>🏆 <b>Win:</b> ${esc(e.win)}</div>`:''}${e.workOn?`<div>🎯 <b>Work on:</b> ${esc(e.workOn)}</div>`:''}${e.homework?`<div>📚 <b>Homework:</b> ${esc(e.homework)}</div>`:''}${!e.win&&!e.workOn&&!e.homework?'<div class="sub">No notes that day.</div>':''}</div>`).join(''):'<div class="sub" style="margin-top:10px">No wins or work-ons logged yet.</div>'}</div>`});
+    ${nt.length?nt.map(e=>`<div style="margin-top:10px"><div class="sub"><b>${fmtD(e.date)}</b></div>${e.win?`<div>🏆 <b>Major Positive:</b> ${esc(e.win)}</div>`:''}${e.workOn?`<div>⭐ <b>Major Positive 2:</b> ${esc(e.workOn)}</div>`:''}${e.homework?`<div>🎯 <b>Work on:</b> ${esc(e.homework)}</div>`:''}${!e.win&&!e.workOn&&!e.homework?'<div class="sub">No notes that day.</div>':''}</div>`).join(''):'<div class="sub" style="margin-top:10px">No major positives or work-ons logged yet.</div>'}</div>`});
   return h+'</div>'}
 function tabs(){if(B.me.role==='admin')return[['prod','📈','Production'],['att','📋','Attendance'],['rides','🚗','Car rides'],['int','🗓️','Interviews'],['ret','📊','Retention']];if(B.me.role==='activations')return[['prod','📈','Production'],['orders','🧾','Orders'],['att','📋','Attendance'],['rides','🚗','Car rides'],['int','🗓️','Interviews']];const t=[['home','🏠','Home'],['log','📊','Metrics'],['orders','🧾','Orders'],['prod','📈','Production'],['team','👥','Team']];
   t.push(['att','📋','Attendance']);t.push(['rides','🚗','Car rides']);t.push(['net','🤝','Networking']);t.push(['terr','🗺️','Territories']);t.push(['std','📏','Your Standard']);if(IS_CX()&&(B.me.seeAll||B.me.role==='owner'||B.me.role==='manager'))t.push(['match','🤝','Matchups']);t.push(['int','🗓️','Interviews']);if(B.me.jd||B.me.role==='manager'||B.me.role==='owner')t.push(['ret','📊','Retention']);if(B.me.convos)t.push(['conv','💬','Convos']);if(B.me.role==='owner'||B.me.role==='manager')t.push(['codes','🔑','People']);if(B.me.role==='owner'&&!B.me.elevated)t.push(['set','⚙️','Settings']);return t}

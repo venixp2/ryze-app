@@ -239,7 +239,10 @@ const rowsM=()=>{const r=range();return B.metrics.filter(m=>inR(m.date,r))};
 const rowsO=()=>{const r=range();return B.orders.filter(o=>inR(o.date,r))};
 const UM=()=>{const m={};B.users.forEach(u=>m[u.name]=u);return m};
 const inT=(r,T)=>{const u=UM()[r.name];return u?(u.team===T||(u.show||[]).includes(T)):r.team===T};
-const members=T=>B.users.filter(u=>u.team===T||(u.show||[]).includes(T));
+// team order: directors/ASMs first, then team leads, then everyone else; owners last
+const rankOf=u=>{const t=u.title||'';return u.role==='owner'?9:/director|\bASM\b|assistant manager/i.test(t)?0:/team lead/i.test(t)?1:u.role==='manager'?2:3};
+const byRank=(a,b)=>rankOf(a)-rankOf(b);
+const members=T=>B.users.filter(u=>u.team===T||(u.show||[]).includes(T)).sort(byRank);
 const teamsOf=()=>{const s=[];B.users.forEach(u=>{[u.team].concat(u.show||[]).forEach(t=>{if(!s.includes(t))s.push(t)})});return s};
 const PER=[['today','Today'],['week','This week'],['month','This month'],['all','All time']];
 const perSeg=()=>'<div class="seg">'+PER.map(([k,l])=>`<button data-act="per" data-v="${k}" class="${period===k?'on':''}">${l}</button>`).join('')+'</div>'+((period==='week'||period==='month')?`<div class="row between card" style="padding:8px 10px;margin-bottom:12px"><button class="btn ghost sm" data-act="poff" data-v="-1" aria-label="Earlier week or month" style="min-width:48px;font-size:22px">‹</button><b style="text-align:center;font-family:var(--disp);letter-spacing:.04em;font-size:15px">${esc(rangeLabel())}</b><button class="btn ghost sm" data-act="poff" data-v="1" ${OFF>=0?'disabled':''} aria-label="Later week or month" style="min-width:48px;font-size:22px">›</button></div>`:'');
@@ -384,7 +387,7 @@ function vTeamCx(){
     const vals=teams.map(t=>prod(os.filter(o=>inT(o,t))).apps),mx=Math.max(80,Math.ceil(Math.max(0,...vals)/10)*10);
     h+=`<h2>Team production</h2><div class="card"><div class="sub">${esc(rangeLabel()||'Selected period')} · apps per team</div>${svgBars({labels:teams.map(t=>TN(t).trim()),vals,yMax:mx,yStep:10,label:'Team production'})}</div>`;
   }else{
-    const us=B.users.filter(u=>(u.team===tf||(u.show||[]).includes(tf))&&canTeam(u.team)&&u.role!=='admin'&&u.role!=='activations'),vals=us.map(u=>prod(os.filter(o=>o.name===u.name)).apps),mx=Math.max(40,Math.ceil(Math.max(0,...vals)/5)*5);
+    const us=B.users.filter(u=>(u.team===tf||(u.show||[]).includes(tf))&&canTeam(u.team)&&u.role!=='admin'&&u.role!=='activations').sort(byRank),vals=us.map(u=>prod(os.filter(o=>o.name===u.name)).apps),mx=Math.max(40,Math.ceil(Math.max(0,...vals)/5)*5);
     h+=`<div style="margin-top:14px">${mvpCard(os,tf)}</div>${statusChip(tf)}`;
     h+=`<h2>Production by person</h2><div class="card"><div class="sub">${esc(rangeLabel()||'Selected period')} · apps</div>${svgHLine({labels:us.map(u=>u.name),vals,xMax:mx,xStep:5,label:'Production by person'})}</div>`;
     if(B.me.role==='owner')h+=`<h2>Manage entries</h2><div class="card list">`+us.map(u=>`<div class="row between"><span>${esc(u.name)}</span><button class="btn ghost sm" data-act="entries" data-n="${esc(u.name)}" style="width:auto">Manage entries</button></div>`).join('')+'</div>';

@@ -34,6 +34,22 @@ async function listAll(env, prefix) {
 // Gas (>=1k therms, <24 mo forward start) BF1 $200, BF2 $125, BF3 $75. Ancillary (smaller or >=24 mo forward start) BF1 $150, BF2 $100, BF3 $75, BF4 $50.
 const DEFAULT_PRICES = {"ELEC1":120,"ELEC2":110,"ELEC3":84,"ELEC4":76,"GAS1":80,"GAS2":50,"GAS3":30,"ANC1":60,"ANC2":40,"ANC3":30,"ANC4":20};
 const REP_SHARE = 0.4; // reps earn 40% of what the office is paid, so office revenue = pay / 0.4
+// BOX per-sale bonuses (Smart Circle comp grid effective sale date 9/7). Full office amounts; reps earn REP_SHARE of them.
+// Term length bonus by account type; usage bonus by kWh (electric) or therms (gas). Ancillary gets no usage bonus.
+const TERM_BONUS = { ELEC: { 24: 50, 36: 200 }, GAS: { 24: 50, 36: 200 }, ANC: { 24: 25, 36: 100 } };
+const KWH_BONUS = [[100000, 450], [75000, 400], [50000, 350], [45000, 300], [40000, 250], [35000, 200], [30000, 150], [25000, 125], [20000, 100]];
+const THERM_BONUS = [[10000, 400], [7500, 300], [5000, 250], [4000, 200], [3000, 175], [2500, 150], [2000, 125], [1500, 100], [1000, 50]];
+const acctOf = k => (String(k || "").match(/^(ELEC|GAS|ANC)/) || [])[1] || "";
+const termMonths = t => { const n = parseInt(String(t || ""), 10); return n >= 36 ? 36 : n >= 24 ? 24 : 0; };
+const stepBonus = (tbl, v) => { v = Number(String(v == null ? "" : v).replace(/[^0-9.]/g, "")) || 0; for (const [min, amt] of tbl) if (v >= min) return amt; return 0; };
+function saleBonus(o) {
+  if (!o || o.sale === false) return 0;
+  const a = acctOf(o.product); if (!a) return 0;
+  const term = (TERM_BONUS[a] || {})[termMonths(o.term)] || 0;
+  const use = a === "ELEC" ? stepBonus(KWH_BONUS, o.kwh != null && o.kwh !== "" ? o.kwh : o.usage) : a === "GAS" ? stepBonus(THERM_BONUS, o.therms != null && o.therms !== "" ? o.therms : o.usage) : 0;
+  return (term + use) * (o.lines || 1);
+}
+
 const canSee = (me, name) => me.role === "owner" || me.name === name;
 const canView = (me, name) => canSee(me, name) || me.role === "activations";
 const isAdmin = me => me.role === "owner" || me.role === "manager" || me.role === "admin" || me.role === "activations";
@@ -308,7 +324,7 @@ export default {
       const prices = (await env.XE_DATA.get("prices", "json")) || DEFAULT_PRICES;
       // office revenue per day = everyone's pay / REP_SHARE (40%). Visible to everyone.
       const PRODS = await getProducts(env), cfg = await getCfg(env), NOSEG = PRODS.filter(x => !x.split).map(x => x.key), rev = {};
-      os.forEach(o => { if (o.sale === false) return; const sg = (String(o.code || "").match(/^\d+([BC])/) || [])[1] || "B"; rev[o.date] = (rev[o.date] || 0) + (1 / REP_SHARE) * (prices[NOSEG.includes(o.product) ? o.product : sg + o.product] || 0) * (o.lines || 1); });
+      os.forEach(o => { if (o.sale === false) return; const sg = (String(o.code || "").match(/^\d+([BC])/) || [])[1] || "B"; rev[o.date] = (rev[o.date] || 0) + (1 / REP_SHARE) * (prices[NOSEG.includes(o.product) ? o.product : sg + o.product] || 0) * (o.lines || 1) + saleBonus(o); });
       if (me.role === "owner" || me.role === "manager" || me.role === "admin" || me.role === "activations" || me.seeAll) return J({ me, users: us, metrics: ms, orders: os, prices, revenue: rev, products: PRODS, cfg, std: await stdBoard(env, me) });
       // production (orders) is office-wide for everyone; funnel metrics stay with your own team, other teams appear as one combined row per day
       const mine = ms.filter(r => r.team === me.team), oth = {};
@@ -363,8 +379,8 @@ export default {
       if (b.first && !b.photo) return J({ error: "A photo of the order is required" }, 400);
       if (me.role !== "admin" && me.role !== "activations" && !(await env.XE_DATA.get("std:" + weekStartOf(b.date) + ":" + me.name))) return J({ error: "Submit your Standard for this week first (Your Standard tab)" }, 409);
       const id = rid();
-      const rec = { id, name: me.name, team: me.team, date: b.date, ts: Date.now(), customer: str(b.customer, 120), zip: str(b.zip, 12), biz: str(b.biz, 120), product: str(b.product, 60), lines: Math.max(1, num(b.lines, 99)), prevCarrier: str(b.prevCarrier, 60), prevAcct: str(b.prevAcct, 60), transferPin: str(b.transferPin, 30), ban: str(b.ban, 60), fanPin: str(b.fanPin, 30), contractId: str(b.contractId, 30), supplier: str(b.supplier, 60), usage: str(b.usage, 20), term: str(b.term, 20), notes: str(b.notes, 800), photo: !!b.photo, sale: b.sale !== false, code: str(b.code, 40), formId: /^\w{3,24}$/.test(b.formId || "") ? b.formId : id };
-      const meta = { id, name: me.name, team: me.team, date: b.date, product: rec.product, lines: rec.lines, sale: rec.sale, code: rec.code, formId: rec.formId };
+      const rec = { id, name: me.name, team: me.team, date: b.date, ts: Date.now(), customer: str(b.customer, 120), zip: str(b.zip, 12), biz: str(b.biz, 120), product: str(b.product, 60), lines: Math.max(1, num(b.lines, 99)), prevCarrier: str(b.prevCarrier, 60), prevAcct: str(b.prevAcct, 60), transferPin: str(b.transferPin, 30), ban: str(b.ban, 60), fanPin: str(b.fanPin, 30), contractId: str(b.contractId, 30), supplier: str(b.supplier, 60), usage: str(b.usage, 20), kwh: num(String(b.kwh == null ? "" : b.kwh).replace(/[^0-9.]/g, ""), 100000000) || undefined, therms: num(String(b.therms == null ? "" : b.therms).replace(/[^0-9.]/g, ""), 100000000) || undefined, term: str(b.term, 20), notes: str(b.notes, 800), photo: !!b.photo, sale: b.sale !== false, code: str(b.code, 40), formId: /^\w{3,24}$/.test(b.formId || "") ? b.formId : id };
+      const meta = { id, name: me.name, team: me.team, date: b.date, product: rec.product, lines: rec.lines, sale: rec.sale, code: rec.code, formId: rec.formId, kwh: rec.kwh, therms: rec.therms, term: rec.term, usage: rec.usage };
       if (b.photo) { if (String(b.photo).length > 2400000) return J({ error: "Photo too large" }, 413); await env.XE_DATA.put("ph:" + id, String(b.photo)); }
       await env.XE_DATA.put("o:" + b.date + ":" + id, JSON.stringify(rec), { metadata: meta });
       if (rec.sale) { const ck = "oc:" + b.date + ":" + me.name, ids = (await env.XE_DATA.get(ck, "json")) || [];

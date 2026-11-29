@@ -255,11 +255,27 @@ function pctsOld(a){return `<div class="pcts">
 <div class="pc"><span class="lbl">Overall funnel</span><b class="red">${pct(a.overall)}</b></div>
 <div class="pc"><span class="lbl">Law of average</span><b>${loa(a.loa)}<small style="font-size:12px;color:var(--mu)"> talks / sale</small></b></div></div>`}
 function pkey(o){const p=o.product||'',sg=(String(o.code||'').match(/^\d+([BC])/)||[])[1]||'B';return NOSEG.includes(p)?p:sg+p}
-const rawMoney=o=>o.sale===false?0:((B.prices||{})[pkey(o)]||0)*(o.lines||1);
+// BOX per-sale bonuses (same rules as the server) (Smart Circle comp grid effective sale date 9/7). Full office amounts; reps earn REP_SHARE of them.
+// Term length bonus by account type; usage bonus by kWh (electric) or therms (gas). Ancillary gets no usage bonus.
+const TERM_BONUS = { ELEC: { 24: 50, 36: 200 }, GAS: { 24: 50, 36: 200 }, ANC: { 24: 25, 36: 100 } };
+const KWH_BONUS = [[100000, 450], [75000, 400], [50000, 350], [45000, 300], [40000, 250], [35000, 200], [30000, 150], [25000, 125], [20000, 100]];
+const THERM_BONUS = [[10000, 400], [7500, 300], [5000, 250], [4000, 200], [3000, 175], [2500, 150], [2000, 125], [1500, 100], [1000, 50]];
+const acctOf = k => (String(k || "").match(/^(ELEC|GAS|ANC)/) || [])[1] || "";
+const termMonths = t => { const n = parseInt(String(t || ""), 10); return n >= 36 ? 36 : n >= 24 ? 24 : 0; };
+const stepBonus = (tbl, v) => { v = Number(String(v == null ? "" : v).replace(/[^0-9.]/g, "")) || 0; for (const [min, amt] of tbl) if (v >= min) return amt; return 0; };
+function saleBonus(o){
+  if (!o || o.sale === false) return 0;
+  const a = acctOf(o.product); if (!a) return 0;
+  const term = (TERM_BONUS[a] || {})[termMonths(o.term)] || 0;
+  const use = a === "ELEC" ? stepBonus(KWH_BONUS, o.kwh != null && o.kwh !== "" ? o.kwh : o.usage) : a === "GAS" ? stepBonus(THERM_BONUS, o.therms != null && o.therms !== "" ? o.therms : o.usage) : 0;
+  return (term + use) * (o.lines || 1);
+}
+const rawMoney=o=>o.sale===false?0:((B.prices||{})[pkey(o)]||0)*(o.lines||1)+0.4*saleBonus(o);
 const canRev=()=>!!B.revenue;
 // office revenue = everyone's pay / 40% (computed on the server), plus the full tier bonuses
 const revenue=()=>{const r=range();return Object.entries(B.revenue||{}).filter(([d])=>inR(d,r)).reduce((s,[,v])=>s+v,0)+officeBonus()};
-const money=o=>o.sale===false?0:((B.prices||{})[pkey(o)]||0)*(o.lines||1)*((UM()[o.name]||{}).payMult||1);
+// rep pay for a sale = base pay x payMult + their share of the term and usage bonuses
+const money=o=>o.sale===false?0:((B.prices||{})[pkey(o)]||0)*(o.lines||1)*((UM()[o.name]||{}).payMult||1)+saleBonus(o)*bonusShare(o.name);
 const usd=n=>{n=Math.round(n*100)/100;return '$'+n.toLocaleString('en-US',{minimumFractionDigits:Number.isInteger(n)?0:2,maximumFractionDigits:2})};
 const canMoney=t=>B.me.role==='owner'||B.me.role==='manager'||(!STAFF()&&(B.me.team===t||(B.me.show||[]).includes(t)));
 const STAFF=()=>B.me.role==='admin'||B.me.role==='activations';
@@ -510,7 +526,9 @@ function openOrder(){
   <div class="note" style="margin:12px 0 0">Order: <b id="o_code" class="red"></b></div>
   <label style="display:flex;gap:10px;align-items:center;text-transform:none;letter-spacing:0;font-size:15px;color:var(--tx);margin-top:14px"><input type="checkbox" id="o_sale" checked style="width:24px;min-height:24px"> Marked as a sale (only sales count as apps)</label>
   <div class="two"><div><label>Contract ID</label><input id="o_cid" inputmode="numeric" placeholder="e.g. 308348"></div><div><label>Supplier</label><select id="o_sup"><option></option><option>Constellation</option><option>Santanna</option><option>Other</option></select></div></div>
-  <div class="two"><div><label>Usage (kWh or therms)</label><input id="o_use" inputmode="numeric" placeholder="e.g. 25000"></div><div><label>Term</label><select id="o_term"><option></option><option>12 months</option><option>24 months</option><option>36+ months</option></select></div></div>
+  <div class="two"><div><label>Electric usage (kWh/yr)</label><input id="o_kwh" inputmode="numeric" placeholder="e.g. 25000"></div><div><label>Gas usage (therms/yr)</label><input id="o_th" inputmode="numeric" placeholder="e.g. 1500"></div></div>
+  <div class="two"><div><label>Term</label><select id="o_term"><option></option><option>12 months</option><option>24 months</option><option>36+ months</option></select></div><div></div></div>
+  <div class="note" style="margin:10px 0 0">Term and usage set the bonus: 24 or 36+ month terms, electric 20k+ kWh and gas 1k+ therms pay extra.</div>
   <label>Notes</label><textarea id="o_n" placeholder="Anything the office should know about this contract"></textarea>
   <label>Photo of the order *</label><input id="o_ph" type="file" accept="image/*"><img id="o_pv" class="hide">
   <button class="btn" id="o_save">Submit order</button>`;
@@ -522,7 +540,7 @@ function openOrder(){
     const g=i=>$('#'+i).value,formId='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     $('#o_save').disabled=true;
     try{let first=true;const sale=(window._sale=$('#o_sale').checked);
-      if(!chosen().length){toast('Pick at least one product');$('#o_save').disabled=false;return}if(!window._ph){toast('Take a photo of the order first');$('#o_save').disabled=false;return}for(const r of chosen()){const resp=await api('/api/orders',{method:'POST',body:{formId,date:g('o_d'),customer:g('o_c'),zip:g('o_z'),biz:g('o_b'),product:r.p,code:rowCode(r),sale,lines:Math.max(1,+r.q||1),contractId:g('o_cid'),supplier:g('o_sup'),usage:g('o_use'),term:g('o_term'),notes:g('o_n'),photo:first?window._ph:null,first}});first=false;
+      if(!chosen().length){toast('Pick at least one product');$('#o_save').disabled=false;return}if(!window._ph){toast('Take a photo of the order first');$('#o_save').disabled=false;return}for(const r of chosen()){const resp=await api('/api/orders',{method:'POST',body:{formId,date:g('o_d'),customer:g('o_c'),zip:g('o_z'),biz:g('o_b'),product:r.p,code:rowCode(r),sale,lines:Math.max(1,+r.q||1),contractId:g('o_cid'),supplier:g('o_sup'),kwh:g('o_kwh'),therms:g('o_th'),term:g('o_term'),notes:g('o_n'),photo:first?window._ph:null,first}});first=false;
         const o=resp.rec;o.ts=Date.now();LO.push(o);if(OLIST)OLIST.unshift(o)}
       toast('Order logged ✓');if(sale){confetti(['💸',emojiOf(B.me.name,B.me.team,B.me.emoji)]);PULSE=null}
       closeModal();await refresh();if(tab==='log'){const keep={};['talkTo','existing','pres','closes','cc','sales','ps','win','workOn','homework','leader'].forEach(i=>keep[i]=$('#'+i)?.value);LREC={...(LREC||{}),...keep,existing:keep.existing};render(true);const pe=$('#ps');if(pe&&!pe.value.trim())pe.value=codesOf(myOrders(LD))}}
@@ -546,7 +564,7 @@ async function viewOrder(id){
   const o0=OLIST.find(x=>x.id===id);if(!o0)return;const FG=OLIST.filter(x=>(x.formId||x.id)===(o0.formId||o0.id)),o={...(FG.find(x=>x.photo)||o0),code:FG.map(x=>x.code||(x.lines+x.product)).join(', ')};
   $('#sheet').innerHTML=`<div class="row between"><h2 style="margin:0">${esc(o.customer)}</h2><button class="btn ghost sm" data-act="close">Close</button></div>
   <div class="sub">${fmtD(o.date)} · ${esc(o.name)}</div><div class="list" style="margin-top:10px">
-  ${[['Order code',o.code||(o.lines+' '+o.product)],['Counts as sale',o.sale===false?'No':'Yes'],['Business type',o.biz],['Zip',o.zip],['Contract ID',o.contractId],['Supplier',o.supplier],['Usage',o.usage],['Term',o.term],['Previous carrier',o.prevCarrier],['Prev. account #',o.prevAcct],['Transfer PIN',o.transferPin],['AT&T BAN',o.ban],['AT&T FAN PIN',o.fanPin],['Notes',o.notes]].filter(x=>x[1]).map(([k,v])=>`<div class="row between"><span class="lbl">${k}</span><span style="text-align:right">${esc(v)}</span></div>`).join('')}</div>
+  ${[['Order code',o.code||(o.lines+' '+o.product)],['Counts as sale',o.sale===false?'No':'Yes'],['Business type',o.biz],['Zip',o.zip],['Contract ID',o.contractId],['Supplier',o.supplier],['Usage',o.usage],['Electric usage',o.kwh?Number(o.kwh).toLocaleString()+' kWh':''],['Gas usage',o.therms?Number(o.therms).toLocaleString()+' therms':''],['Term',o.term],['Term + usage bonus',saleBonus(o)?usd(saleBonus(o)*bonusShare(o.name))+' your share ('+usd(saleBonus(o))+' full)':''],['Previous carrier',o.prevCarrier],['Prev. account #',o.prevAcct],['Transfer PIN',o.transferPin],['AT&T BAN',o.ban],['AT&T FAN PIN',o.fanPin],['Notes',o.notes]].filter(x=>x[1]).map(([k,v])=>`<div class="row between"><span class="lbl">${k}</span><span style="text-align:right">${esc(v)}</span></div>`).join('')}</div>
   <div id="ph"></div>${B.me.role==='activations'?'':`<button class="btn ghost" style="margin-top:14px" data-act="delorder" data-id="${o0.id}">Delete this order</button>`}`;
   $('#modal').classList.remove('hide');
   if(o.photo){$('#ph').innerHTML='<div class="sub">Loading photo…</div>';try{const r=await api('/api/photo/'+o.id+'?date='+o.date);$('#ph').innerHTML=`<img src="${r.data}">`}catch(e){$('#ph').innerHTML=''}}}

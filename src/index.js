@@ -213,7 +213,9 @@ const PATCHES = [
   // Yakeen and Joshua are Junior Directors (not ASM). Same access level: rep with leader (jd) rights.
   { flag: "patch_jd_yakeen1", fn: us => toJD(us, "yakeen") },
   { flag: "patch_jd_joshua1", fn: us => toJD(us, "joshua") },
-  { flag: "patch_jd_josh1", fn: us => toJD(us, "josh") }
+  { flag: "patch_jd_josh1", fn: us => toJD(us, "josh") },
+  // Sabrina is a Marketing Associate. She keeps owner access only so she can help edit the app.
+  { flag: "patch_sabrina_ma1", fn: us => { const x = us.find(y => y.name.toLowerCase().split(/\s+/)[0] === "sabrina"); if (!x) return false; x.title = "Marketing Associate"; return true; } }
 ];
 function toJD(us, first) {
   const xs = us.filter(y => y.role !== "owner" && y.name.toLowerCase().split(/\s+/)[0] === first);

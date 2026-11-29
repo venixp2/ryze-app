@@ -39,15 +39,18 @@ const REP_SHARE = 0.4; // reps earn 40% of what the office is paid, so office re
 const TERM_BONUS = { ELEC: { 24: 50, 36: 200 }, GAS: { 24: 50, 36: 200 }, ANC: { 24: 25, 36: 100 } };
 const KWH_BONUS = [[100000, 450], [75000, 400], [50000, 350], [45000, 300], [40000, 250], [35000, 200], [30000, 150], [25000, 125], [20000, 100]];
 const THERM_BONUS = [[10000, 400], [7500, 300], [5000, 250], [4000, 200], [3000, 175], [2500, 150], [2000, 125], [1500, 100], [1000, 50]];
+// 45-day churn tier impact per sale (Smart Circle grid, effective sale date 11/2). Tier 3 is neutral. Ancillary has no churn adjustment.
+const CHURN_AMT = { 5: 50, 4: 25, 3: 0, 2: -25, 1: -50 };
 const acctOf = k => (String(k || "").match(/^(ELEC|GAS|ANC)/) || [])[1] || "";
 const termMonths = t => { const n = parseInt(String(t || ""), 10); return n >= 36 ? 36 : n >= 24 ? 24 : 0; };
 const stepBonus = (tbl, v) => { v = Number(String(v == null ? "" : v).replace(/[^0-9.]/g, "")) || 0; for (const [min, amt] of tbl) if (v >= min) return amt; return 0; };
-function saleBonus(o) {
+function saleBonus(o, cfg) {
   if (!o || o.sale === false) return 0;
   const a = acctOf(o.product); if (!a) return 0;
   const term = (TERM_BONUS[a] || {})[termMonths(o.term)] || 0;
   const use = a === "ELEC" ? stepBonus(KWH_BONUS, o.kwh != null && o.kwh !== "" ? o.kwh : o.usage) : a === "GAS" ? stepBonus(THERM_BONUS, o.therms != null && o.therms !== "" ? o.therms : o.usage) : 0;
-  return (term + use) * (o.lines || 1);
+  const c = cfg || {}, churn = a === "ELEC" ? (CHURN_AMT[c.churnE] || 0) : a === "GAS" ? (CHURN_AMT[c.churnG] || 0) : 0;
+  return (term + use + churn) * (o.lines || 1);
 }
 
 const canSee = (me, name) => me.role === "owner" || me.name === name;
@@ -67,7 +70,7 @@ const POSITIONS = {
 };
 const DEFAULT_PRODUCTS = [{ key: "ELEC1", name: "Electric BF1", split: false }, { key: "ELEC2", name: "Electric BF2", split: false }, { key: "ELEC3", name: "Electric BF3", split: false }, { key: "ELEC4", name: "Electric BF4", split: false }, { key: "GAS1", name: "Gas BF1", split: false }, { key: "GAS2", name: "Gas BF2", split: false }, { key: "GAS3", name: "Gas BF3", split: false }, { key: "ANC1", name: "Ancillary BF1", split: false }, { key: "ANC2", name: "Ancillary BF2", split: false }, { key: "ANC3", name: "Ancillary BF3", split: false }, { key: "ANC4", name: "Ancillary BF4", split: false }];
 const PRESETS = {
-  ryze: { appName: "RYZE", tagline: "", unit: "apps", accent: "#2f7bff", theme: "navy", teamEmoji: {}, segB: "Business", segC: "Consumer", saleEmoji: "💸", eodMark: "📊", terrPct: 2, restMin: 60, restIdeal: 90, standardDays: 5, tiers: [{ min: 4, amount: 75 }, { min: 7, amount: 100 }, { min: 10, amount: 150 }, { min: 13, amount: 200 }] },
+  ryze: { appName: "RYZE", tagline: "", unit: "apps", accent: "#2f7bff", theme: "navy", teamEmoji: {}, segB: "Business", segC: "Consumer", saleEmoji: "💸", eodMark: "📊", terrPct: 2, restMin: 60, restIdeal: 90, standardDays: 5, churnE: 3, churnG: 5, tiers: [{ min: 4, amount: 75 }, { min: 7, amount: 100 }, { min: 10, amount: 150 }, { min: 13, amount: 200 }] },
   cortex: { appName: "Cortex", tagline: "X ENTERPRISES", unit: "apps", accent: "#e11d2e", theme: "noir", teamEmoji: { MTM: "🏦", SilentKillers: "🤫", GetLit: "🔥", Cerdafied: "⚡️", "❌": "❌", "NOSCOPE🎯": "" }, segB: "Business", segC: "Consumer", saleEmoji: "", eodMark: "❌ ❌", terrPct: 2, restMin: 60, restIdeal: 90, standardDays: 5, tiers: [{ min: 4, amount: 20 }, { min: 5, amount: 30 }, { min: 7, amount: 45 }, { min: 9, amount: 65 }, { min: 12, amount: 85 }] }
 };
 const presetOf = req => /(^|\.)cortex-hq\.pages\.dev$/.test(new URL(req.url).hostname) ? "cortex" : "ryze";
@@ -324,7 +327,7 @@ export default {
       const prices = (await env.XE_DATA.get("prices", "json")) || DEFAULT_PRICES;
       // office revenue per day = everyone's pay / REP_SHARE (40%). Visible to everyone.
       const PRODS = await getProducts(env), cfg = await getCfg(env), NOSEG = PRODS.filter(x => !x.split).map(x => x.key), rev = {};
-      os.forEach(o => { if (o.sale === false) return; const sg = (String(o.code || "").match(/^\d+([BC])/) || [])[1] || "B"; rev[o.date] = (rev[o.date] || 0) + (1 / REP_SHARE) * (prices[NOSEG.includes(o.product) ? o.product : sg + o.product] || 0) * (o.lines || 1) + saleBonus(o); });
+      os.forEach(o => { if (o.sale === false) return; const sg = (String(o.code || "").match(/^\d+([BC])/) || [])[1] || "B"; rev[o.date] = (rev[o.date] || 0) + (1 / REP_SHARE) * (prices[NOSEG.includes(o.product) ? o.product : sg + o.product] || 0) * (o.lines || 1) + saleBonus(o, cfg); });
       if (me.role === "owner" || me.role === "manager" || me.role === "admin" || me.role === "activations" || me.seeAll) return J({ me, users: us, metrics: ms, orders: os, prices, revenue: rev, products: PRODS, cfg, std: await stdBoard(env, me) });
       // production (orders) is office-wide for everyone; funnel metrics stay with your own team, other teams appear as one combined row per day
       const mine = ms.filter(r => r.team === me.team), oth = {};
@@ -753,6 +756,7 @@ export default {
       if (b.restMin !== undefined && +b.restMin >= 0 && +b.restMin <= 365) out.restMin = Math.round(+b.restMin);
       if (b.restIdeal !== undefined && +b.restIdeal >= 0 && +b.restIdeal <= 365) out.restIdeal = Math.round(+b.restIdeal);
       if (b.standardDays !== undefined && +b.standardDays >= 1 && +b.standardDays <= 7) out.standardDays = Math.round(+b.standardDays);
+      ["churnE", "churnG"].forEach(f => { if (b[f] !== undefined && [1, 2, 3, 4, 5].includes(+b[f])) out[f] = +b[f]; });
       if (Array.isArray(b.tiers) && b.tiers.length >= 1 && b.tiers.length <= 8) { const tl = b.tiers.map(t => ({ min: Math.round(+t.min), amount: Math.round(+t.amount * 100) / 100 })).filter(t => t.min >= 1 && t.min <= 200 && t.amount >= 0 && t.amount <= 100000).sort((a, b2) => a.min - b2.min); if (tl.length) out.tiers = tl; }
       if (b.theme === "navy" || b.theme === "noir") out.theme = b.theme;
       if (typeof b.eodMark === "string" && b.eodMark.trim()) out.eodMark = str(b.eodMark, 12).trim();

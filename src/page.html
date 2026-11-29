@@ -781,10 +781,32 @@ function showForcedResult(iv,n){
 let NOTES=null,mtm='all';
 async function loadNotes(){try{NOTES=await api('/api/notes')}catch(e){NOTES={}}render(true)}
 function weakest(a){const d=[['tp','Talk → Presentation'],['pc','Presentation → Close'],['cc2','Close → MSC'],['cs','MSC → Sale']].filter(([k])=>a[k]!=null).sort((x,y)=>a[x[0]]-a[y[0]]);return d[0]?{l:d[0][1],v:a[d[0][0]]}:null}
+// Suggested pairs: match each person's weakest funnel step with the strongest teammate at that step.
+// A step only counts with enough attempts (5+ for a mentor, 3+ for the person being helped). Each mentor takes at most 2 people,
+// and nobody is both helped and a mentor in the same list.
+const STEPS=[['tp','Talk → Presentation','realTalk'],['pc','Presentation → Close','pres'],['cc2','Close → MSC','closes'],['cs','MSC → Sale','cc']];
+function suggestPairs(us,ms){
+  const A={};us.forEach(u=>A[u.name]=agg(ms.filter(m=>m.name===u.name)));
+  const okStep=(a,s,min)=>a[s[0]]!=null&&(a[s[2]]||0)>=min;
+  const load={},pairs=[],mentees=us.filter(u=>!/\bCEO\b/i.test(u.title||'')).map(u=>({u,a:A[u.name]})).filter(x=>x.a.realTalk>0).sort((x,y)=>(x.a.overall??1)-(y.a.overall??1));
+  const helped=new Set();
+  mentees.forEach(({u,a})=>{
+    if(load[u.name])return; // already riding as someone's mentor
+    const weak=STEPS.filter(s=>okStep(a,s,3)).sort((x,y)=>a[x[0]]-a[y[0]]);
+    for(const s of weak){
+      const best=us.filter(m=>m.name!==u.name&&!helped.has(m.name)&&!/\bCEO\b/i.test(m.title||'')&&(load[m.name]||0)<2&&okStep(A[m.name],s,5)&&A[m.name][s[0]]-a[s[0]]>=0.10)
+        .sort((x,y)=>A[y.name][s[0]]-A[x.name][s[0]]||rankOf(x)-rankOf(y))[0];
+      if(best){load[best.name]=(load[best.name]||0)+1;helped.add(u.name);pairs.push({who:u,mentor:best,step:s[1],mine:a[s[0]],theirs:A[best.name][s[0]]});return}
+    }
+  });
+  return pairs}
+function pairsCard(us,ms){const ps=suggestPairs(us,ms);
+  return `<h2>Suggested pairs</h2><div class="card"><div class="sub">Each person's weakest step, paired with whoever is strongest at it in ${esc(rangeLabel()||'this period')}. A mentor takes at most 2 people.</div>`+
+  (ps.length?'<div class="list" style="margin-top:10px">'+ps.map(p=>`<div><div class="row between"><b>${esc(p.who.name)} <span class="sub" style="font-weight:400">rides with</span> ${esc(p.mentor.name)}</b><span class="tag">${esc(p.step)}</span></div><div class="sub">${esc(p.who.name.split(' ')[0])} ${pct(p.mine)} · ${esc(p.mentor.name.split(' ')[0])} ${pct(p.theirs)}</div></div>`).join('')+'</div>':'<div class="sub" style="margin-top:10px">Not enough numbers logged yet to suggest pairs. Try a longer period, like This month.</div>')+'</div>'}
 function vMatch(){
   if(!NOTES){loadNotes();return '<div class="empty">Loading…</div>'}
   const ms=rowsM(),teams=teamsOf().filter(t=>t!=='Admin'),us=B.users.filter(u=>u.role!=='admin'&&u.role!=='activations'&&(mtm==='all'||u.team===mtm||(u.show||[]).includes(mtm))).sort(byRank);
-  let h=`<h1>Matchups</h1><div class="sub">Each person's funnel, what to work on, and their latest major positives and work-ons.</div>${perSeg()}<div class="seg"><button data-act="mtm" data-v="all" class="${mtm==='all'?'on':''}">Everyone</button>`+teams.map(t=>`<button data-act="mtm" data-v="${esc(t)}" class="${mtm===t?'on':''}">${esc(TN(t))}</button>`).join('')+'</div><div class="grid gA" style="margin-top:14px">';
+  let h=`<h1>Matchups</h1><div class="sub">Suggested pairs, then each person's funnel, what to work on, and their latest major positives and work-ons.</div>${perSeg()}<div class="seg"><button data-act="mtm" data-v="all" class="${mtm==='all'?'on':''}">Everyone</button>`+teams.map(t=>`<button data-act="mtm" data-v="${esc(t)}" class="${mtm===t?'on':''}">${esc(TN(t))}</button>`).join('')+'</div>'+pairsCard(us,ms)+'<h2>Everyone</h2><div class="grid gA" style="margin-top:14px">';
   us.forEach(u=>{const a=agg(ms.filter(m=>m.name===u.name)),w=weakest(a),nt=(NOTES[u.name]||[]).slice(0,4);
     h+=`<div class="card"><div class="row between"><h3>${u.emoji?esc(u.emoji)+' ':''}${esc(u.name)}</h3><span class="tag">${esc(TN(u.team).trim())}</span></div>${u.title?`<div class="sub">${esc(u.title)}</div>`:''}
     <div class="pcts" style="margin-top:8px"><div class="pc"><span class="lbl">Talk → Pres</span><b>${pct(a.tp)}</b></div><div class="pc"><span class="lbl">Pres → Close</span><b>${pct(a.pc)}</b></div><div class="pc"><span class="lbl">Close → MSC</span><b>${pct(a.cc2)}</b></div><div class="pc"><span class="lbl">MSC → Sale</span><b>${pct(a.cs)}</b></div><div class="pc"><span class="lbl">Overall</span><b class="red">${pct(a.overall)}</b></div><div class="pc"><span class="lbl">Sales</span><b>${a.sales}</b></div></div>

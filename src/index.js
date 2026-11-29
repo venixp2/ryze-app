@@ -70,7 +70,7 @@ const POSITIONS = {
 };
 const DEFAULT_PRODUCTS = [{ key: "ELEC1", name: "Electric BF1", split: false }, { key: "ELEC2", name: "Electric BF2", split: false }, { key: "ELEC3", name: "Electric BF3", split: false }, { key: "ELEC4", name: "Electric BF4", split: false }, { key: "GAS1", name: "Gas BF1", split: false }, { key: "GAS2", name: "Gas BF2", split: false }, { key: "GAS3", name: "Gas BF3", split: false }, { key: "ANC1", name: "Ancillary BF1", split: false }, { key: "ANC2", name: "Ancillary BF2", split: false }, { key: "ANC3", name: "Ancillary BF3", split: false }, { key: "ANC4", name: "Ancillary BF4", split: false }];
 const PRESETS = {
-  ryze: { appName: "RYZE", tagline: "", unit: "apps", accent: "#2f7bff", theme: "navy", teamEmoji: {}, segB: "Business", segC: "Consumer", saleEmoji: "💸", eodMark: "📊", terrPct: 2, restMin: 60, restIdeal: 90, standardDays: 5, churnE: 3, churnG: 5, tiers: [{ min: 4, amount: 75 }, { min: 7, amount: 100 }, { min: 10, amount: 150 }, { min: 13, amount: 200 }] },
+  ryze: { appName: "RYZE", tagline: "", unit: "apps", accent: "#2f7bff", theme: "navy", teamEmoji: {}, segB: "Business", segC: "Consumer", saleEmoji: "💸", eodMark: "📊", terrPct: 7, restMin: 60, restIdeal: 90, standardDays: 5, churnE: 3, churnG: 5, tiers: [{ min: 4, amount: 75 }, { min: 7, amount: 100 }, { min: 10, amount: 150 }, { min: 13, amount: 200 }] },
   cortex: { appName: "Cortex", tagline: "X ENTERPRISES", unit: "apps", accent: "#e11d2e", theme: "noir", teamEmoji: { MTM: "🏦", SilentKillers: "🤫", GetLit: "🔥", Cerdafied: "⚡️", "❌": "❌", "NOSCOPE🎯": "" }, segB: "Business", segC: "Consumer", saleEmoji: "", eodMark: "❌ ❌", terrPct: 2, restMin: 60, restIdeal: 90, standardDays: 5, tiers: [{ min: 4, amount: 20 }, { min: 5, amount: 30 }, { min: 7, amount: 45 }, { min: 9, amount: 65 }, { min: 12, amount: 85 }] }
 };
 const presetOf = req => /(^|\.)cortex-hq\.pages\.dev$/.test(new URL(req.url).hostname) ? "cortex" : "ryze";
@@ -241,8 +241,16 @@ async function boxSwitch(env) {
   if (c.tiers) { delete c.tiers; await env.XE_DATA.put("config", JSON.stringify(c)); }
   await env.XE_DATA.put("box_switch1", String(Date.now()));
 }
+// One-time: territory penetration goal 2% -> 7% (replaces any saved value)
+async function terrPct7(env) {
+  if (await env.XE_DATA.get("terr_pct7")) return;
+  const c = (await env.XE_DATA.get("config", "json")) || {};
+  if (c.terrPct !== undefined && c.terrPct !== 7) { c.terrPct = 7; await env.XE_DATA.put("config", JSON.stringify(c)); }
+  await env.XE_DATA.put("terr_pct7", String(Date.now()));
+}
 async function seedTeams(env) {
   await boxSwitch(env);
+  await terrPct7(env);
   await runPatches(env);
   const todo = [];
   for (const b of SEED_BATCHES) if (!(await env.XE_DATA.get(b.flag))) todo.push(b);

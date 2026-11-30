@@ -648,12 +648,15 @@ export default {
         // Saturday on the ApplicantStream calendar = BOB (Saturday orientation): its own round and its own key
         const sat = new Date(x.date + "T12:00:00Z").getUTCDay() === 6;
         if (sat) ext = ext.replace(/-(r\d|bob)$/, "") + "-bob";
+        // resume link from ApplicantStream (their own file host only)
+        const ru = str(x.resumeUrl, 400).trim(), resumeUrl = /^https:\/\/(www\.)?applicantstream\.com\/attachday\/[\w\/.-]+\.(pdf|docx?)$/i.test(ru) ? ru : "";
         const round = sat ? 3 : [1, 2, 3].includes(+x.round) ? +x.round : 1, status = ST.includes(x.status) ? x.status : "Scheduled";
         const cur = map[ext] ? await env.XE_DATA.get("i:" + map[ext], "json") : null;
         if (cur) {
           const before = JSON.stringify(cur);
           cur.name = name; cur.date = x.date; if (x.time !== undefined) cur.time = str(x.time, 10); cur.round = round;
           if (x.role) cur.role = str(x.role, 100);
+          if (resumeUrl) cur.resumeUrl = resumeUrl;
           // never move a final decision made in RYZE (Hired / Not hired / BOB) back to an earlier status
           if (!["Hired", "Not hired", "BOB"].includes(cur.status) || ["Hired", "Not hired", "BOB"].includes(status)) cur.status = status;
           if (JSON.stringify(cur) === before) { same++; continue; }
@@ -661,7 +664,7 @@ export default {
         } else {
           let lead = "";
           if (round === 2) { const r1id = map[ext.replace(/-r2$/, "-r1")]; const r1 = r1id ? await env.XE_DATA.get("i:" + r1id, "json") : null; if (r1 && r1.lead2) lead = r1.lead2; }
-          const id = rid(), rec = { id, name, date: x.date, time: str(x.time, 10), role: str(x.role, 100), interviewer: lead, lead2: lead, shadow: "", status, round, notes: str(x.notes, 800), by: "ApplicantStream", src: "AS", ext, hasResume: false };
+          const id = rid(), rec = { id, name, date: x.date, time: str(x.time, 10), role: str(x.role, 100), interviewer: lead, lead2: lead, shadow: "", status, round, notes: str(x.notes, 800), by: "ApplicantStream", src: "AS", ext, hasResume: false, resumeUrl };
           await env.XE_DATA.put("i:" + id, JSON.stringify(rec), { metadata: rec }); map[ext] = id; added++;
         }
       }

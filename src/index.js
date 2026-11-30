@@ -198,6 +198,10 @@ const SEED_BATCHES = [
       { name: "Kayleigh", title: "Admin", role: "admin", jd: false, convos: false },
       { name: "Yelie", title: "Admin", role: "admin", jd: false, convos: false }
   ] },
+  // Yaya: Marketing Associate, no team picked yet (lands in the default "Team"; move her in People)
+  { flag: "seed_yaya1", team: "Team", people: [
+      { name: "Yaya", title: "Marketing Associate", role: "rep", jd: false, convos: false }
+  ] },
   { flag: "seed_mm1", team: "Money Motive", people: [
       { name: "Courtney", title: "Marketing Executive (Team Lead)", role: "rep", jd: false, convos: true },
       { name: "Mena", title: "Marketing Executive (Team Lead)", role: "rep", jd: false, convos: true },

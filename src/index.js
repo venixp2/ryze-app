@@ -941,6 +941,16 @@ export default {
       await env.XE_DATA.put("positions", JSON.stringify(out));
       return J({ ok: true, positions: out });
     }
+    if (p === "/api/users/emails" && m === "POST") {
+      if (me.role !== "owner" || me.elevated) return J({ error: "Only the owner can do this" }, 403);
+      const b = await req.json().catch(() => ({})), us = await users(env); let set = 0;
+      for (const x of (Array.isArray(b.pairs) ? b.pairs.slice(0, 300) : [])) {
+        const u = us.find(y => y.name === x.name), e = str(x.email, 120).trim();
+        if (u && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && u.email !== e) { u.email = e; set++; }
+      }
+      if (set) await env.XE_DATA.put("users", JSON.stringify(us));
+      return J({ ok: true, set });
+    }
     if (p === "/api/users") {
       if (me.role !== "owner" && me.role !== "manager") return J({ error: "no" }, 403);
       const isOwnerMe = me.role === "owner" && !me.elevated, POS = await getPosMap(env), us = await users(env);
@@ -965,6 +975,7 @@ export default {
           x.role = pos.role; x.jd = pos.jd; x.convos = !!pos.convos; x.title = b.position; if (pos.role === "admin" || pos.role === "activations") x.team = "Admin";
         }
         if (typeof b.emoji === "string") { const e = str(b.emoji, 8).trim(); if (e) x.emoji = e; else delete x.emoji; }
+        if (typeof b.email === "string") { const e = str(b.email, 120).trim(); if (!e) delete x.email; else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) x.email = e; else return J({ error: "That email doesn't look right" }, 400); }
         if (typeof b.seeAll === "boolean" && isOwnerMe) { if (b.seeAll) x.seeAll = true; else delete x.seeAll; }
         if (b.team && x.role !== "admin" && x.role !== "activations") x.team = str(b.team, 40).trim();
         await env.XE_DATA.put("users", JSON.stringify(us)); return J({ ok: true });

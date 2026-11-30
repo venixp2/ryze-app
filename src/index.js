@@ -583,7 +583,7 @@ export default {
       if (m === "POST") {
         if (!mine) return J({ error: "Only the interviewer or shadow can post the result" }, 403);
         const b = await req.json().catch(() => ({}));
-        if (b.decision !== "115" && b.decision !== "110") return J({ error: "Pick 115 or 110" }, 400);
+        if (b.decision !== "115" && b.decision !== "110") return J({ error: "Pick Hire or No hire" }, 400);
         if (await env.XE_DATA.get("fb:" + iid + ":" + me.name)) return J({ error: "Your result is already submitted and locked" }, 409);
         const fbk = str(b.feedback, 1500).trim();
         if (!fbk) return J({ error: "Write your feedback on the candidate" }, 400);

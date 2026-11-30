@@ -166,6 +166,47 @@ body{padding-bottom:calc(98px + env(safe-area-inset-bottom))}
   <input id="code" inputmode="numeric" autocomplete="off" placeholder="••••••" maxlength="12">
   <button class="btn" id="go">Sign in</button><div id="lerr" class="sub" style="color:var(--red2);min-height:20px;margin-top:10px"></div>
 </div></div>
+<style>
+/* ---- BOX Energy background: electricity + gas, sits behind everything ---- */
+:root{--elec:#ffd23f;--elec2:#5ad7ff;--gas:#3d8bff;--gas2:#ff8a3d}
+.energy{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.energy svg{position:absolute;inset:0;width:100%;height:100%}
+.energy .wire{fill:none;stroke-width:1.6;stroke-linecap:round;stroke-dasharray:6 18;opacity:.32;animation:flow 6s linear infinite}
+.energy .wire.e{stroke:var(--elec2)}.energy .wire.g{stroke:var(--gas);animation-duration:9s;animation-direction:reverse}
+.energy .spark{position:absolute;font-size:22px;opacity:.0;filter:drop-shadow(0 0 10px var(--elec));animation:zap 7s ease-in-out infinite}
+.energy .flame{position:absolute;width:26px;height:38px;opacity:.22;animation:flick 2.6s ease-in-out infinite;transform-origin:50% 100%}
+.energy .flame path{filter:drop-shadow(0 0 8px var(--gas))}
+.energy .glow{position:absolute;border-radius:50%;filter:blur(60px);opacity:.18}
+@keyframes flow{to{stroke-dashoffset:-240}}
+@keyframes zap{0%,82%,100%{opacity:0;transform:scale(.8)}84%{opacity:.75;transform:scale(1.15)}86%{opacity:.15}88%{opacity:.6}92%{opacity:0}}
+@keyframes flick{0%,100%{transform:scaleY(1) skewX(0)}30%{transform:scaleY(1.12) skewX(-3deg)}60%{transform:scaleY(.92) skewX(3deg)}}
+#app.wrap{position:relative;z-index:1}
+.top .brand small.xe{letter-spacing:.28em;font-weight:800;background:linear-gradient(90deg,var(--elec),var(--elec2) 45%,var(--gas) 70%,var(--gas2));-webkit-background-clip:text;background-clip:text;color:transparent}
+/* energy mix card on Home */
+.emix .bar{display:flex;height:14px;border-radius:99px;overflow:hidden;background:var(--line);margin-top:10px}
+.emix .bar i{display:block;height:100%}
+.emix .bar .e{background:linear-gradient(90deg,var(--elec),var(--elec2))}
+.emix .bar .g{background:linear-gradient(90deg,var(--gas),var(--gas2))}
+.emix .bar .a{background:var(--mu)}
+.emix .k{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
+.emix .k b{font-family:var(--disp);font-size:22px}
+@media(prefers-reduced-motion:reduce){.energy .wire,.energy .spark,.energy .flame{animation:none}.energy .spark{opacity:.25}}
+</style>
+<div class="energy" aria-hidden="true">
+  <div class="glow" style="width:360px;height:360px;left:-120px;top:22%;background:var(--elec2)"></div>
+  <div class="glow" style="width:420px;height:420px;right:-160px;bottom:6%;background:var(--gas)"></div>
+  <svg viewBox="0 0 400 800" preserveAspectRatio="none">
+    <path class="wire e" d="M-10 140 C 80 120, 120 210, 210 190 S 330 120, 410 160"/>
+    <path class="wire g" d="M-10 420 C 90 460, 150 380, 240 410 S 340 480, 410 440"/>
+    <path class="wire e" d="M-10 690 C 70 660, 160 730, 250 700 S 350 640, 410 680"/>
+  </svg>
+  <span class="spark" style="left:12%;top:16%">⚡</span>
+  <span class="spark" style="right:10%;top:38%;animation-delay:2.4s">⚡</span>
+  <span class="spark" style="left:22%;bottom:20%;animation-delay:4.8s">⚡</span>
+  <svg class="flame" style="right:16%;top:12%" viewBox="0 0 26 38"><path d="M13 1C16 9 24 13 22 24 21 32 17 37 13 37S4 33 4 25C4 17 11 15 13 1Z" fill="url(#fl)"/><defs><linearGradient id="fl" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#3d8bff"/><stop offset=".65" stop-color="#5ad7ff"/><stop offset="1" stop-color="#ff8a3d"/></linearGradient></defs></svg>
+  <svg class="flame" style="left:8%;top:58%;animation-delay:1.2s" viewBox="0 0 26 38"><path d="M13 1C16 9 24 13 22 24 21 32 17 37 13 37S4 33 4 25C4 17 11 15 13 1Z" fill="url(#fl)"/></svg>
+  <svg class="flame" style="right:24%;bottom:12%;animation-delay:.6s" viewBox="0 0 26 38"><path d="M13 1C16 9 24 13 22 24 21 32 17 37 13 37S4 33 4 25C4 17 11 15 13 1Z" fill="url(#fl)"/></svg>
+</div>
 <div class="top"><div class="wrap"><div class="brand"><img src="/icon-180-v5.png" alt=""><span style="display:flex;flex-direction:column;line-height:1"><span>__APPNAME__</span><small class="xe">__TAGLINE__</small></span></div><div class="sp"></div><button class="chip" id="who"></button></div></div>
 <div class="wrap" id="app"><div class="empty">Loading…</div></div>
 <nav id="nav"></nav>
@@ -308,6 +349,12 @@ function badgesCard(){const b=badges();if(!b.day)return '';
   <div class="card"><div class="lbl">⚡ First sale ${lbl}</div><div style="font-family:var(--disp);font-size:26px;margin-top:6px">${b.first?esc(b.first.name):'—'}</div><div class="sub">${b.first?hm(b.first.ts):'Shows when the first order is logged'}</div></div>
   <div class="card"><div class="lbl">🔥 Sales streaks (weekdays in a row)</div>${st.length?st.map(([n,c])=>`<div class="row between" style="margin-top:6px"><b>${esc(n)}</b><span class="tag red">🔥 ${c} days</span></div>`).join(''):'<div class="sub" style="margin-top:8px">No streaks of 2+ days yet.</div>'}</div></div>`}
 function prod(o){const forms=new Set(o.map(r=>r.formId||r.id)).size;o=o.filter(r=>r.sale!==false);const x={orders:forms,apps:0};o.forEach(r=>x.apps+=r.lines||1);return x}
+function energyMix(os){const n=re=>os.filter(o=>o.sale!==false&&re.test(String(o.product||''))).reduce((a,o)=>a+(o.lines||1),0),e=n(/^ELEC/),g=n(/^GAS/),a=n(/^ANC/),t=e+g+a;
+  const w=v=>t?(v/t*100).toFixed(1)+'%':'0';
+  return `<div class="card emix" style="margin-top:12px"><div class="lbl">⚡ Energy mix · ${esc(PER.find(p=>p[0]===period)[1])}</div>
+  <div class="bar">${t?`<i class="e" style="width:${w(e)}"></i><i class="g" style="width:${w(g)}"></i><i class="a" style="width:${w(a)}"></i>`:''}</div>
+  <div class="k"><span>⚡ <b style="color:var(--elec)">${e}</b> <span class="sub">electric</span></span><span>🔥 <b style="color:var(--gas2)">${g}</b> <span class="sub">gas</span></span><span>➕ <b>${a}</b> <span class="sub">ancillary</span></span></div>
+  ${t?'':'<div class="sub" style="margin-top:8px">No BOX sales logged in this period yet.</div>'}</div>`}
 function vHome(){
   const ms=rowsM(),os=rowsO(),a=agg(ms),pr=prod(os);
   const mo_=os.filter(o=>o.name===B.me.name),myP=prod(mo_),myMoney=mo_.reduce((s,o)=>s+money(o),0)+periodBonus(B.me.name);
@@ -317,7 +364,7 @@ function vHome(){
   let h=`<div class="greet"><div class="eyebrow">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div><h1 class="serif">${BDAY?'Happy birthday, '+esc(fn)+' 🎂':gt+', '+esc(fn)+'.'}</h1><div class="line">${BDAY?'Wishing you a legendary day from your whole team.':LINES[new Date().getDate()%LINES.length]}</div><div class="rule"></div></div><div class="sub" style="margin-top:12px">${esc(PER.find(p=>p[0]===period)[1])}${OFF?' (past)':''} · the whole office</div>${perSeg()}
   <div class="heros"><div class="hero"><span class="live"><i></i>Office · ${esc(PER.find(p=>p[0]===period)[1])}</span><div class="lbl" style="color:var(--t1);margin-top:10px">Office production</div><div class="big" data-count="${pr.apps}">${pr.apps}</div><div class="sub" style="color:var(--t1)">apps sold · ${pr.orders} orders</div></div>
   ${STAFF()?'':`<div class="hero mine"><span class="live" style="color:var(--t3)">${esc(B.me.name)}</span><div class="lbl" style="color:var(--t1);margin-top:10px">Your production</div><div class="big" data-count="${myP.apps}">${myP.apps}</div><div class="sub" style="color:var(--t1)">apps sold · ${share(myP.apps,pr.apps)} of office · ${usd(myMoney)}</div>${tierLine(B.me.name).replace('class="sub"','class="sub" style="color:var(--t1)"')}</div>`}</div>
-  ${canRev()?`<div class="card" style="margin-top:12px"><div class="lbl">💵 Office revenue · ${esc(PER.find(p=>p[0]===period)[1])}</div><div class="big" style="color:#fff">${usd(revenue())}</div><div class="sub">What the office is paid: everyone's pay ÷ 40%, plus tier bonuses.</div></div>`:''}${badgesCard()}<h2>Office funnel</h2><div class="card">${pcts(a)}</div><h2>Teams</h2><div class="grid gA">`;
+  ${canRev()?`<div class="card" style="margin-top:12px"><div class="lbl">💵 Office revenue · ${esc(PER.find(p=>p[0]===period)[1])}</div><div class="big" style="color:#fff">${usd(revenue())}</div><div class="sub">What the office is paid: everyone's pay ÷ 40%, plus tier bonuses.</div></div>`:''}${energyMix(os)}${badgesCard()}<h2>Office funnel</h2><div class="card">${pcts(a)}</div><h2>Teams</h2><div class="grid gA">`;
   teamsOf().forEach(t=>{const tm=B.metrics.filter(m=>inR(m.date,range())&&inT(m,t)),ta=agg(tm),tp=prod(os.filter(o=>inT(o,t)));
     const ppl=members(t).length;
     h+=`<div class="card team"><div class="row between"><h3>${esc(TN(t))}</h3><span class="tag">${ppl} ${ppl===1?'person':'people'}</span></div>

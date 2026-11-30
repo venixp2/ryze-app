@@ -223,6 +223,9 @@ const PATCHES = [
   { flag: "patch_jd_joshua1", fn: us => toJD(us, "joshua") },
   { flag: "patch_jd_josh1", fn: us => toJD(us, "josh") },
   // Sabrina is a Marketing Associate. She keeps owner access only so she can help edit the app.
+  // New login codes for everyone except the owner (Nov 29, 2026). The owner changes her own code in People, so she
+  // picks it herself and is never locked out. Old codes stop working right away.
+  { flag: "rotate_codes1", fn: us => { const old = new Set(us.map(u => u.code)); let n = 0; us.forEach(u => { if (u.role === "owner") return; let c; do { c = newCode(); } while (old.has(c) || us.some(y => y.code === c)); u.code = c; n++; }); return n > 0; } },
   // Sabrina removed from the app completely: her code stops working. Her past numbers stay in the history.
   { flag: "patch_sabrina_remove1", fn: us => { const i = us.findIndex(y => y.name.toLowerCase().split(/\s+/)[0] === "sabrina"); if (i < 0) return false; us.splice(i, 1); return true; } },
   { flag: "patch_sabrina_ma1", fn: us => { const x = us.find(y => y.name.toLowerCase().split(/\s+/)[0] === "sabrina"); if (!x) return false; x.title = "Marketing Associate"; return true; } }

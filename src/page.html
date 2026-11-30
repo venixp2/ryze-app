@@ -634,15 +634,15 @@ async function loadIV(){if(['owner','manager'].includes(B.me.role))api('/api/int
 const IST=['Scheduled','Showed','No-show','Hired','Not hired','BOB'];const ISL={'BOB':'BOB · on board'};const isl=s=>ISL[s]||s;
 // people who can run a 2nd round: directors / ASMs, team leads, office managers, owners (not helpers shown as associates)
 const LEADERS=()=>B.users.filter(u=>{const k=rankOf(u);return k<=2||(u.role==='owner'&&k===9)}).map(u=>u.name);
-let ivTR='1'; // Tomorrow tab: '1' first round, '2' second round
+let ivTR='1'; // Today and Tomorrow tabs: '1' first round, '2' second round
 function vInt(){
   if(!IV){loadIV();return '<div class="empty">Loading interviews…</div>'}
   const t=today(),tm=addDays(t,1),ADM=['owner','manager','admin','activations'].includes(B.me.role);const SEE=ADM||B.me.jd;
   let h=`<h1>Interviews</h1><div class="sub">${ADM?'Resumes, schedule, and who is hired':'Your interviews, with each resume and first round questionnaire.'}</div>${ADM&&window.IVSYNC&&IVSYNC.ts?`<div class="note ok" style="margin:12px 0 0">🔄 Synced from ApplicantStream ${new Date(IVSYNC.ts).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}: ${IVSYNC.added} added, ${IVSYNC.updated} updated${IVSYNC.range?' · '+esc(IVSYNC.range):''}</div>`:''}${ADM?'<button class="btn" style="margin-top:12px" data-act="newiv">+ Add interview</button>':''}
   <div class="seg">${[['upcoming','Upcoming'],['today','Today'],['tomorrow','Tomorrow'],['showed','Showed'],['noshow','No-show'],['hired','Hired'],['bob','BOB'],['not','Not hired'],['all','All']].map(([k,l])=>`<button data-act="ivs" data-v="${k}" class="${ivSel===k?'on':''}">${l}</button>`).join('')}</div>`;
-  if(ivSel==='tomorrow'){const cnt=g=>IV.filter(r=>r.date===tm&&(r.round===2?'2':r.round===3?'3':'1')===g).length;h+=`<div class="seg">${[['1','First round'],['2','Second round']].map(([k,l])=>`<button data-act="ivtr" data-v="${k}" class="${ivTR===k?'on':''}">${l} (${cnt(k)})</button>`).join('')}</div>`}
+  if(ivSel==='today'||ivSel==='tomorrow'){const dd=ivSel==='today'?t:tm,cnt=g=>IV.filter(r=>r.date===dd&&(r.round===2?'2':r.round===3?'3':'1')===g).length;h+=`<div class="seg">${[['1','First round'],['2','Second round']].map(([k,l])=>`<button data-act="ivtr" data-v="${k}" class="${ivTR===k?'on':''}">${l} (${cnt(k)})</button>`).join('')}</div>`}
   let rows=IV.slice();
-  const f={upcoming:r=>r.date>=t&&r.status==='Scheduled',today:r=>r.date===t,tomorrow:r=>r.date===tm&&(ivTR==='2'?r.round===2:(r.round||1)===1),showed:r=>['Showed','Hired','Not hired','BOB'].includes(r.status),noshow:r=>r.status==='No-show',hired:r=>r.status==='Hired',bob:r=>r.round===3||r.status==='BOB',not:r=>r.status==='Not hired',all:()=>true}[ivSel];
+  const f={upcoming:r=>r.date>=t&&r.status==='Scheduled',today:r=>r.date===t&&(ivTR==='2'?r.round===2:(r.round||1)===1),tomorrow:r=>r.date===tm&&(ivTR==='2'?r.round===2:(r.round||1)===1),showed:r=>['Showed','Hired','Not hired','BOB'].includes(r.status),noshow:r=>r.status==='No-show',hired:r=>r.status==='Hired',bob:r=>r.round===3||r.status==='BOB',not:r=>r.status==='Not hired',all:()=>true}[ivSel];
   rows=rows.filter(f).sort((a,b)=>(a.date+(a.time||''))>(b.date+(b.time||''))?1:-1);
   if(!rows.length)return h+'<div class="empty">Nothing here yet.</div>';
   const GR=[[1,'First rounds'],[2,'Second rounds'],[3,'BOB · Saturday orientation']],rd=r=>r.round===3?3:r.round===2?2:1;

@@ -171,14 +171,15 @@ body{padding-bottom:calc(98px + env(safe-area-inset-bottom))}
 :root{--elec:#ffd23f;--elec2:#5ad7ff;--gas:#3d8bff;--gas2:#ff8a3d}
 .energy{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
 .energy svg{position:absolute;inset:0;width:100%;height:100%}
-.energy .wire{fill:none;stroke-width:1.6;stroke-linecap:round;stroke-dasharray:6 18;opacity:.32;animation:flow 6s linear infinite}
-.energy .wire.e{stroke:var(--elec2)}.energy .wire.g{stroke:var(--gas);animation-duration:9s;animation-direction:reverse}
-.energy .spark{position:absolute;font-size:22px;opacity:.0;filter:drop-shadow(0 0 10px var(--elec));animation:zap 7s ease-in-out infinite}
-.energy .flame{position:absolute;width:26px;height:38px;opacity:.22;animation:flick 2.6s ease-in-out infinite;transform-origin:50% 100%}
+.energy .wire{fill:none;stroke-width:2.4;stroke-linecap:round;stroke-dasharray:10 16;opacity:.55;animation:flow 5s linear infinite;filter:drop-shadow(0 0 6px currentColor)}
+.energy .wire.e{stroke:var(--elec2);color:var(--elec2)}.energy .wire.g{stroke:var(--gas2);color:var(--gas2);animation-duration:9s;animation-direction:reverse}
+.energy .spark{position:absolute;font-size:34px;opacity:.0;filter:drop-shadow(0 0 14px var(--elec));animation:zap 5s ease-in-out infinite}
+.energy .flame{position:absolute;width:40px;height:58px;opacity:.5;animation:flick 2.6s ease-in-out infinite;transform-origin:50% 100%}
 .energy .flame path{filter:drop-shadow(0 0 8px var(--gas))}
-.energy .glow{position:absolute;border-radius:50%;filter:blur(60px);opacity:.18}
+.energy .glow{position:absolute;border-radius:50%;filter:blur(70px);opacity:.3;animation:pulse2 6s ease-in-out infinite}
 @keyframes flow{to{stroke-dashoffset:-240}}
-@keyframes zap{0%,82%,100%{opacity:0;transform:scale(.8)}84%{opacity:.75;transform:scale(1.15)}86%{opacity:.15}88%{opacity:.6}92%{opacity:0}}
+@keyframes zap{0%,70%,100%{opacity:0;transform:scale(.8) rotate(-8deg)}73%{opacity:.95;transform:scale(1.2) rotate(4deg)}76%{opacity:.2}79%{opacity:.85}86%{opacity:0}}
+@keyframes pulse2{50%{opacity:.42;transform:scale(1.12)}}
 @keyframes flick{0%,100%{transform:scaleY(1) skewX(0)}30%{transform:scaleY(1.12) skewX(-3deg)}60%{transform:scaleY(.92) skewX(3deg)}}
 #app.wrap{position:relative;z-index:1}
 .top .brand small.xe{letter-spacing:.28em;font-weight:800;background:linear-gradient(90deg,var(--elec),var(--elec2) 45%,var(--gas) 70%,var(--gas2));-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -190,7 +191,7 @@ body{padding-bottom:calc(98px + env(safe-area-inset-bottom))}
 .emix .bar .a{background:var(--mu)}
 .emix .k{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
 .emix .k b{font-family:var(--disp);font-size:22px}
-@media(prefers-reduced-motion:reduce){.energy .wire,.energy .spark,.energy .flame{animation:none}.energy .spark{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.energy .wire,.energy .spark,.energy .flame,.energy .glow{animation:none}.energy .spark{opacity:.35}}
 </style>
 <div class="energy" aria-hidden="true">
   <div class="glow" style="width:360px;height:360px;left:-120px;top:22%;background:var(--elec2)"></div>
@@ -203,6 +204,8 @@ body{padding-bottom:calc(98px + env(safe-area-inset-bottom))}
   <span class="spark" style="left:12%;top:16%">⚡</span>
   <span class="spark" style="right:10%;top:38%;animation-delay:2.4s">⚡</span>
   <span class="spark" style="left:22%;bottom:20%;animation-delay:4.8s">⚡</span>
+  <span class="spark" style="right:30%;top:8%;animation-delay:1.3s">⚡</span>
+  <span class="spark" style="left:45%;top:66%;animation-delay:3.6s">⚡</span>
   <svg class="flame" style="right:16%;top:12%" viewBox="0 0 26 38"><path d="M13 1C16 9 24 13 22 24 21 32 17 37 13 37S4 33 4 25C4 17 11 15 13 1Z" fill="url(#fl)"/><defs><linearGradient id="fl" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#3d8bff"/><stop offset=".65" stop-color="#5ad7ff"/><stop offset="1" stop-color="#ff8a3d"/></linearGradient></defs></svg>
   <svg class="flame" style="left:8%;top:58%;animation-delay:1.2s" viewBox="0 0 26 38"><path d="M13 1C16 9 24 13 22 24 21 32 17 37 13 37S4 33 4 25C4 17 11 15 13 1Z" fill="url(#fl)"/></svg>
   <svg class="flame" style="right:24%;bottom:12%;animation-delay:.6s" viewBox="0 0 26 38"><path d="M13 1C16 9 24 13 22 24 21 32 17 37 13 37S4 33 4 25C4 17 11 15 13 1Z" fill="url(#fl)"/></svg>

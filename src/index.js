@@ -29,6 +29,22 @@ async function listAll(env, prefix) {
   } while (cursor);
   return out;
 }
+// KV list() lags about 60s behind writes, so every metric/order write or delete is also noted in "rcnt" for 3 minutes
+// and merged into list results. Worst case (two writes at the same instant) is the old 60s lag, never wrong data.
+const RCNT_MS = 180000;
+async function noteRecent(env, key, meta) {
+  try {
+    const now = Date.now(), r = ((await env.XE_DATA.get("rcnt", "json")) || []).filter(x => now - x.t < RCNT_MS && x.k !== key);
+    r.push({ k: key, m: meta || null, t: now });
+    await env.XE_DATA.put("rcnt", JSON.stringify(r));
+  } catch (e) {}
+}
+async function listMeta(env, prefix) {
+  const [ks, r] = await Promise.all([listAll(env, prefix), env.XE_DATA.get("rcnt", "json").catch(() => null)]);
+  const map = new Map(ks.map(k => [k.name, k.metadata])), now = Date.now();
+  for (const x of r || []) if (now - x.t < RCNT_MS && x.k.startsWith(prefix)) { if (x.m) map.set(x.k, x.m); else map.delete(x.k); }
+  return [...map].map(([name, metadata]) => ({ name, metadata }));
+}
 // BOX Energy (Smart Circle comp grid effective sale date 9/7). Pay = what the rep earns per sale = 40% of the base payout.
 // Base payout: Electric (>=10k kWh, <24 mo forward start) BF1 $300, BF2 $275, BF3 $210, BF4 $190.
 // Gas (>=1k therms, <24 mo forward start) BF1 $200, BF2 $125, BF3 $75. Ancillary (smaller or >=24 mo forward start) BF1 $150, BF2 $100, BF3 $75, BF4 $50.
@@ -94,11 +110,11 @@ async function regenEod(env, d, ex = {}) {
   const us = (await users(env)).filter(x => x.role !== "admin" && x.role !== "activations");
   const dt = new Date(d + "T12:00:00Z"); dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7));
   const ws = dt.toISOString().slice(0, 10); // Monday of this week: the running total resets every Monday
-  const ords = (await listAll(env, "o:")).map(k => k.metadata).filter(o => o && o.date >= ws && o.date <= d);
+  const ords = (await listMeta(env, "o:")).map(k => k.metadata).filter(o => o && o.date >= ws && o.date <= d);
   if (ex.add && !ords.some(o => o.id === ex.add.id)) ords.push(ex.add);
   const live = ords.filter(o => o.sale !== false && o.id !== ex.remove);
   const dayO = live.filter(o => o.date === d);
-  const mets = (await listAll(env, "m:" + d + ":")).map(k => k.metadata).filter(Boolean).filter(m => !(ex.removeMetric && ex.removeMetric === m.name));
+  const mets = (await listMeta(env, "m:" + d + ":")).map(k => k.metadata).filter(Boolean).filter(m => !(ex.removeMetric && ex.removeMetric === m.name));
   if (ex.metric) { const i = mets.findIndex(m => m.name === ex.metric.name); if (i >= 0) mets[i] = ex.metric; else mets.push(ex.metric); }
   const prices = (await env.XE_DATA.get("prices", "json")) || DEFAULT_PRICES;
   const NOSEG = (await getProducts(env)).filter(x => !x.split).map(x => x.key), cfg = await getCfg(env);
@@ -169,7 +185,7 @@ function salesOf(w, orders, us, today) {
 async function checkTerritories(env) {
   const t = await getTerr(env), act = t.works.filter(w => w.status === "active" && w.leads > 0);
   if (!act.length) return [];
-  const cfg = await getCfg(env), us = await users(env), orders = (await listAll(env, "o:")).map(k => k.metadata).filter(Boolean), today = etToday(), hit = [];
+  const cfg = await getCfg(env), us = await users(env), orders = (await listMeta(env, "o:")).map(k => k.metadata).filter(Boolean), today = etToday(), hit = [];
   for (const w of act) {
     const need = Math.max(1, Math.ceil(w.leads * (cfg.terrPct || 2) / 100)), sales = salesOf(w, orders, us, today);
     if (sales >= need) { w.status = "done"; w.restStart = today; w.penetratedOn = today; w.salesAtHit = sales; hit.push({ w, sales }); }
@@ -377,8 +393,8 @@ export default {
     if (p === "/api/pulse" && m === "GET") return J({ ...((await env.XE_DATA.get("pulse", "json")) || { n: 0 }), build: BUILD });
     if (p === "/api/board" && m === "GET") {
       const us = (await users(env)).filter(x => x.role !== "admin" && x.role !== "activations").map(({ name, team, role, show, title, payMult, emoji }) => ({ name, team, role, show: show || [], title: title || "", payMult: payMult || 1, emoji: emoji || "" }));
-            const ms = (await listAll(env, "m:")).map(k => k.metadata).filter(Boolean);
-      const os = (await listAll(env, "o:")).map(k => k.metadata).filter(Boolean);
+            const ms = (await listMeta(env, "m:")).map(k => k.metadata).filter(Boolean);
+      const os = (await listMeta(env, "o:")).map(k => k.metadata).filter(Boolean);
       const prices = (await env.XE_DATA.get("prices", "json")) || DEFAULT_PRICES;
       // office revenue per day = everyone's pay / REP_SHARE (40%). Visible to everyone.
       const PRODS = await getProducts(env), cfg = await getCfg(env), NOSEG = PRODS.filter(x => !x.split).map(x => x.key), rev = {};
@@ -399,6 +415,8 @@ export default {
       }
       const notes = { win: str(b.win, 600), workOn: str(b.workOn, 600), homework: str(b.homework, 600), leader: str(b.leader, 600) };
       await env.XE_DATA.put("m:" + b.date + ":" + me.name, JSON.stringify({ ...rec, ...notes }), { metadata: rec });
+      await noteRecent(env, "m:" + b.date + ":" + me.name, rec);
+      await env.XE_DATA.put("pulse", JSON.stringify({ n: Date.now(), kind: "m", name: me.name, team: me.team }));
       try { const nx = (await env.XE_DATA.get("notesx", "json")) || {}, arr = (nx[me.name] || []).filter(e => e.date !== b.date), t3 = x => String(x || "").slice(0, 320); arr.push({ date: b.date, win: t3(notes.win), workOn: t3(notes.workOn), homework: t3(notes.homework) }); arr.sort((a, c) => (a.date < c.date ? 1 : -1)); nx[me.name] = arr.slice(0, 14); await env.XE_DATA.put("notesx", JSON.stringify(nx)); } catch (e) {}
       try { await regenEod(env, b.date, { metric: rec }); } catch (e) {}
       return J({ ok: true });
@@ -407,7 +425,7 @@ export default {
       if (me.role !== "owner") return J({ error: "no" }, 403);
       const name = u.searchParams.get("name"), date = u.searchParams.get("date");
       if (!name || !isDate(date)) return J({ error: "bad" }, 400);
-      await env.XE_DATA.delete("m:" + date + ":" + name);
+      await env.XE_DATA.delete("m:" + date + ":" + name); await noteRecent(env, "m:" + date + ":" + name, null);
       try { await regenEod(env, date, { removeMetric: name }); } catch (e) {}
       return J({ ok: true });
     }
@@ -440,7 +458,7 @@ export default {
       const rec = { id, name: me.name, team: me.team, date: b.date, ts: Date.now(), customer: str(b.customer, 120), zip: str(b.zip, 12), biz: str(b.biz, 120), product: str(b.product, 60), lines: Math.max(1, num(b.lines, 99)), prevCarrier: str(b.prevCarrier, 60), prevAcct: str(b.prevAcct, 60), transferPin: str(b.transferPin, 30), ban: str(b.ban, 60), fanPin: str(b.fanPin, 30), contractId: str(b.contractId, 30), supplier: str(b.supplier, 60), usage: str(b.usage, 20), kwh: num(String(b.kwh == null ? "" : b.kwh).replace(/[^0-9.]/g, ""), 100000000) || undefined, therms: num(String(b.therms == null ? "" : b.therms).replace(/[^0-9.]/g, ""), 100000000) || undefined, term: str(b.term, 20), notes: str(b.notes, 800), photo: !!b.photo, sale: b.sale !== false, code: str(b.code, 40), formId: /^\w{3,24}$/.test(b.formId || "") ? b.formId : id };
       const meta = { id, name: me.name, team: me.team, date: b.date, product: rec.product, lines: rec.lines, sale: rec.sale, code: rec.code, formId: rec.formId, kwh: rec.kwh, therms: rec.therms, term: rec.term, usage: rec.usage };
       if (b.photo) { if (String(b.photo).length > 2400000) return J({ error: "Photo too large" }, 413); await env.XE_DATA.put("ph:" + id, String(b.photo)); }
-      await env.XE_DATA.put("o:" + b.date + ":" + id, JSON.stringify(rec), { metadata: meta });
+      await env.XE_DATA.put("o:" + b.date + ":" + id, JSON.stringify(rec), { metadata: meta }); await noteRecent(env, "o:" + b.date + ":" + id, meta);
       if (rec.sale) { const ck = "oc:" + b.date + ":" + me.name, ids = (await env.XE_DATA.get(ck, "json")) || [];
         ids.push(rec.formId + "|" + id); await env.XE_DATA.put(ck, JSON.stringify(ids)); }
       try { await regenEod(env, b.date, { add: meta }); } catch (e) {}
@@ -450,7 +468,7 @@ export default {
       return J({ ok: true, id, rec });
     }
     if (p === "/api/orders" && m === "GET") {
-      const keys = await listAll(env, "o:");
+      const keys = await listMeta(env, "o:");
       const mine = keys.filter(k => k.metadata && canView(me, k.metadata.name)).sort((a, b) => (a.name < b.name ? 1 : -1)).slice(0, 300);
       const rows = await Promise.all(mine.map(k => env.XE_DATA.get(k.name, "json")));
       return J(rows.filter(Boolean).sort((a, b) => b.ts - a.ts));
@@ -461,7 +479,7 @@ export default {
       if (!isDate(d)) return J({ error: "Bad date" }, 400);
       const rec = await env.XE_DATA.get("o:" + d + ":" + mm[1], "json");
       if (!rec || !canSee(me, rec.name)) return J({ error: "no" }, 403);
-      await env.XE_DATA.delete("o:" + d + ":" + mm[1]); await env.XE_DATA.delete("ph:" + mm[1]);
+      await env.XE_DATA.delete("o:" + d + ":" + mm[1]); await env.XE_DATA.delete("ph:" + mm[1]); await noteRecent(env, "o:" + d + ":" + mm[1], null);
       const ck = "oc:" + d + ":" + rec.name, ids = ((await env.XE_DATA.get(ck, "json")) || []).filter(x => String(x).split("|").pop() !== mm[1]);
       await env.XE_DATA.put(ck, JSON.stringify(ids));
       try { await regenEod(env, d, { remove: mm[1] }); } catch (e) {}
@@ -481,7 +499,7 @@ export default {
       const save = () => env.XE_DATA.put("terr", JSON.stringify(t));
       const owners = async () => (await users(env)).filter(u => u.role === "owner").map(u => u.name);
       if (p === "/api/territories" && m === "GET") {
-        const us = await users(env), orders = (await listAll(env, "o:")).map(k => k.metadata).filter(Boolean), pct = cfg.terrPct || 2;
+        const us = await users(env), orders = (await listMeta(env, "o:")).map(k => k.metadata).filter(Boolean), pct = cfg.terrPct || 2;
         const works = t.works.filter(w => w.status !== "denied").slice(-300).reverse().map(w => { const sales = salesOf(w, orders, us, today), need = Math.max(1, Math.ceil((w.leads || 0) * pct / 100)); return { ...w, sales, need, left: Math.max(0, need - sales) }; });
         const names = [...new Set([...t.areas, ...t.works.map(w => w.area)])].sort((a, b) => a.localeCompare(b));
         const rest = names.map(a => { const r = restOf(t, a, today, cfg), cur = t.works.find(w => (w.status === "active" || w.status === "pending") && sameArea(w.area, a)); return { area: a, ...r, holder: cur ? cur.leader : "", holderStatus: cur ? cur.status : "" }; });
@@ -815,8 +833,8 @@ export default {
       const name = u.searchParams.get("name"), date = u.searchParams.get("date");
       if (!name || !isDate(date)) return J({ error: "bad" }, 400);
       let n = 0;
-      for (const k of await listAll(env, "o:" + date + ":")) if (k.metadata && k.metadata.name === name) { await env.XE_DATA.delete(k.name); await env.XE_DATA.delete("ph:" + k.metadata.id); n++; }
-      await env.XE_DATA.delete("oc:" + date + ":" + name); await env.XE_DATA.delete("m:" + date + ":" + name);
+      for (const k of await listMeta(env, "o:" + date + ":")) if (k.metadata && k.metadata.name === name) { await env.XE_DATA.delete(k.name); await env.XE_DATA.delete("ph:" + k.metadata.id); await noteRecent(env, k.name, null); n++; }
+      await env.XE_DATA.delete("oc:" + date + ":" + name); await env.XE_DATA.delete("m:" + date + ":" + name); await noteRecent(env, "m:" + date + ":" + name, null);
       return J({ ok: true, orders: n });
     }
     if (p === "/api/reset" && m === "POST") {

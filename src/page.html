@@ -919,7 +919,7 @@ let PULSE=null,PULSEBUSY=false;
 async function pulseCheck(){if(!CODE||!B||PULSEBUSY||document.hidden)return;PULSEBUSY=true;
   try{const p=await api('/api/pulse');if(p.build&&p.build!==BUILD&&sessionStorage.getItem('xe_rl')!==p.build){sessionStorage.setItem('xe_rl',p.build);location.reload();return}if(PULSE===null){PULSE=p.n||0}
     else if(p.n&&p.n!==PULSE){PULSE=p.n;
-      if(p.name!==B.me.name){confetti(['💸',emojiOf(p.name,p.team,p.emoji)]);toast(emojiOf(p.name,p.team,p.emoji)+' '+p.name+' just logged a sale!')}
+      if(p.name!==B.me.name&&p.kind!=='m'){confetti(['💸',emojiOf(p.name,p.team,p.emoji)]);toast(emojiOf(p.name,p.team,p.emoji)+' '+p.name+' just logged a sale!')}
       if(['home','prod','team','att','rides'].includes(tab)){const keep=SEENAPPS;await refresh();SEENAPPS=saleTotal();render(false)}else{await refresh();SEENAPPS=saleTotal()}}}
   catch(e){}PULSEBUSY=false}
 setInterval(pulseCheck,4000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pulseCheck()});

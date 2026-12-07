@@ -226,7 +226,7 @@ let CT=(window.CFG&&Array.isArray(CFG.convoTypes)&&CFG.convoTypes.length?CFG.con
 let PRODUCTS=[],NOSEG=[],PNAME={};function applyProducts(l){PRODUCTS=l.map(p=>p.key);NOSEG=l.filter(p=>!p.split).map(p=>p.key);PNAME={};l.forEach(p=>PNAME[p.key]=p.name)}applyProducts((window.CFG&&CFG.products)||[]);
 const CARRIERS=['','Verizon','T-mobile','Comcast Business','Xfinity Mobile','Metro','Boost','Mint','Other'];
 let CODE=localStorage.getItem('xe_code')||'',B=null,tab='home',period='week',tf='all',busy=false;
-const TN=t=>t==='NOSCOPE🎯'?'🎯 NOSCOPE':t==='❌'?'❌':(TEAM_EMOJI[t]||'')+' '+t;
+const TN=t=>t==='NOSCOPE🎯'?'🎯 NOSCOPE':t==='❌'?'❌':t==='Admin'?(TEAM_EMOJI[t]||'')+' Admin team':(TEAM_EMOJI[t]||'')+' '+t;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function splash(){const hr=new Date().getHours(),gtg=hr<12?'Good morning':hr<17?'Good afternoon':'Good evening',te=emojiOf(B.me.name,B.me.team,B.me.emoji),el=document.createElement('div');el.className='splash';
   el.innerHTML=`<div style="position:relative;display:grid;place-items:center"><div class="ringx"></div><div class="ringx b"></div><div><div class="em">${esc(te)}</div><div class="wel">${gtg}</div><div class="nm">${esc(B.me.name.split(' ')[0])}</div>${B.me.title?`<div class="wel" style="margin-top:10px;letter-spacing:.22em;font-size:11px;animation-delay:.9s">${esc(B.me.title)}</div>`:''}</div></div>`;

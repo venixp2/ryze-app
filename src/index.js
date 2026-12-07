@@ -244,7 +244,9 @@ const PATCHES = [
   { flag: "rotate_codes1", fn: us => { const old = new Set(us.map(u => u.code)); let n = 0; us.forEach(u => { if (u.role === "owner") return; let c; do { c = newCode(); } while (old.has(c) || us.some(y => y.code === c)); u.code = c; n++; }); return n > 0; } },
   // Sabrina removed from the app completely: her code stops working. Her past numbers stay in the history.
   { flag: "patch_sabrina_remove1", fn: us => { const i = us.findIndex(y => y.name.toLowerCase().split(/\s+/)[0] === "sabrina"); if (i < 0) return false; us.splice(i, 1); return true; } },
-  { flag: "patch_sabrina_ma1", fn: us => { const x = us.find(y => y.name.toLowerCase().split(/\s+/)[0] === "sabrina"); if (!x) return false; x.title = "Marketing Associate"; return true; } }
+  { flag: "patch_sabrina_ma1", fn: us => { const x = us.find(y => y.name.toLowerCase().split(/\s+/)[0] === "sabrina"); if (!x) return false; x.title = "Marketing Associate"; return true; } },
+  // The CEO (Dee) and any admins with no team picked sat on the placeholder "Team". They go on the admin team (shown as "Admin team").
+  { flag: "patch_admin_team1", fn: us => { let n = 0; us.forEach(u => { if (["owner", "admin", "activations"].includes(u.role) && (!u.team || u.team === "Team")) { u.team = "Admin"; n++; } }); return n > 0; } }
 ];
 function toJD(us, first) {
   const xs = us.filter(y => y.role !== "owner" && y.name.toLowerCase().split(/\s+/)[0] === first);

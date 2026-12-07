@@ -381,7 +381,7 @@ export default {
     if (!me) return J({ error: "locked" }, 401);
     // office admins (recruiting) only touch interviews and see the roster
     const staff = me.role === "admin" || me.role === "activations";
-    if (staff && !/^\/api\/(board|interviews|resume|questionnaire|retention)/.test(p) && !(m === "GET" && (p === "/api/attendance" || p === "/api/rides" || p === "/api/pulse")) && !(me.role === "activations" && m === "GET" && /^\/api\/(orders|photo\/)/.test(p))) return J({ error: "no" }, 403);
+    if (staff && !/^\/api\/(board|interviews|resume|questionnaire)/.test(p) && !(m === "GET" && (p === "/api/attendance" || p === "/api/rides" || p === "/api/pulse")) && !(me.role === "activations" && m === "GET" && /^\/api\/(orders|photo\/)/.test(p))) return J({ error: "no" }, 403);
 
     // roster (no codes) + metric/order summaries visible to everyone signed in
     // tiny "something just happened" signal so every open screen can react within seconds
@@ -486,25 +486,6 @@ export default {
       return J({ data: await env.XE_DATA.get("ph:" + mm[1]) });
     }
 
-    if (p === "/api/retention" && m === "GET") {
-      if (!(["owner", "manager", "admin"].includes(me.role) || me.jd)) return J({ error: "no" }, 403);
-      const tp = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()).map(x => [x.type, x.value])), today = tp.year + "-" + tp.month + "-" + tp.day;
-      const addD = (d, n) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
-      const range = u.searchParams.get("range") || "all", from = range === "week" ? addD(today, -((new Date(today + "T12:00:00Z").getUTCDay() + 6) % 7)) : range === "month" ? today.slice(0, 8) + "01" : "0000-00-00";
-      const all = (await listAll(env, "i:")).map(k => k.metadata).filter(Boolean), inR = all.filter(r => r.date >= from && r.date <= (range === "all" ? "9999-99-99" : addD(today, 7)));
-      const SHOWN = ["Showed", "Hired", "Not hired", "BOB"], held = r => r.date <= today && r.status !== "Scheduled" || r.date < today;
-      const pct = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : null);
-      const cnt = l => { const sh = l.filter(r => SHOWN.includes(r.status)).length, ns = l.filter(r => r.status === "No-show").length; return { scheduled: l.length, showed: sh, noShow: ns, pending: l.length - sh - ns, showPct: pct(sh, sh + ns) }; };
-      const r1 = inR.filter(r => (r.round || 1) === 1), r2 = inR.filter(r => r.round === 2);
-      const key = r => String(r.name || "").trim().toLowerCase();
-      const r1Showed = new Set(all.filter(r => (r.round || 1) === 1 && SHOWN.includes(r.status)).map(key)), r2Names = new Set(all.filter(r => r.round === 2).map(key)), r2ShowedNames = new Set(all.filter(r => r.round === 2 && SHOWN.includes(r.status)).map(key));
-      const base = [...r1Showed].filter(n => inR.some(r => key(r) === n)), adv = base.filter(n => r2Names.has(n)), back = base.filter(n => r2ShowedNames.has(n));
-      const bob = inR.filter(r => r.status === "BOB"), withStart = bob.filter(r => r.startDate), sShow = bob.filter(r => r.startShowed === "yes").length, sNo = bob.filter(r => r.startShowed === "no").length;
-      const weeks = []; for (let i = 7; i >= 0; i--) { const wk = addD(today, -((new Date(today + "T12:00:00Z").getUTCDay() + 6) % 7) - 7 * i), we = addD(wk, 6), l = all.filter(r => r.date >= wk && r.date <= we), c = cnt(l); weeks.push({ week: wk, scheduled: c.scheduled, showed: c.showed, noShow: c.noShow, hired: l.filter(r => r.status === "Hired" || r.status === "BOB").length, bob: l.filter(r => r.status === "BOB").length }); }
-      const due2 = r2.filter(r => r.date <= today || r.status !== "Scheduled").length, show2 = r2.filter(r => SHOWN.includes(r.status)).length;
-      return J({ range, from, today, round1: cnt(r1), round2: { ...cnt(r2), booked: r2.length, due: due2, retPct: pct(show2, due2) }, retention: { base: base.length, advanced: adv.length, advancedPct: pct(adv.length, base.length), returned: back.length, returnedPct: pct(back.length, base.length) },
-        newStarts: { bob: bob.length, scheduledStart: withStart.length, showed: sShow, noShow: sNo, pending: withStart.length - sShow - sNo, showPct: pct(sShow, sShow + sNo), hired115: inR.filter(r => r.status === "Hired").length, notHired110: inR.filter(r => r.status === "Not hired").length }, weeks });
-    }
     if (p === "/api/territories" || /^\/api\/territories\/\w+(\/(approve|finish))?$/.test(p)) {
       if (me.role === "admin" || me.role === "activations") return J({ error: "no" }, 403);
       const t = await getTerr(env), cfg = await getCfg(env), today = etToday(), canWork = me.jd || me.role === "owner" || me.role === "manager", isOwner = me.role === "owner";

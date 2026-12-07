@@ -781,21 +781,6 @@ function vSet(){
   <button class="btn" data-act="churnsave" style="margin-top:14px">Save churn tiers</button></div>
 ${IS_CX()?`<h2>Tier bonuses</h2><div class="card"><div class="sub">BOX volume bonus. Every sale in the week counts toward the tier. The bonus pays per electric sale (gas and ancillary count toward the tier but earn no bonus). Amounts are the full office bonus. Reps get 40% of it.</div><div id="tierlist">${tiersCfg().map((t,i)=>`<div class="two" data-tr2 style="margin-top:10px"><div><label>Tier ${i+1} starts at (sales)</label><input data-tmin type="number" inputmode="numeric" value="${t.min}"></div><div><label>Bonus per electric sale ($)</label><input data-tamt type="number" inputmode="decimal" value="${t.amount}"></div></div>`).join('')}</div><button class="btn" data-act="tiersave" style="margin-top:14px">Save tiers</button></div>`:''}
   <h2>Positions</h2><div class="card"><div class="sub">Name the positions anything you want and choose what each one can do. Changing a position here does not move people who already have it.</div><div id="poslist">${(window.POSL||[]).map(posRow).join('')||'<div class="sub">Loading…</div>'}</div><div class="two" style="margin-top:14px"><button class="btn ghost" data-act="posadd">+ Add position</button><button class="btn" data-act="possave">Save positions</button></div></div>`}
-let RET=null,retR='all';
-async function loadRet(){try{RET=await api('/api/retention?range='+retR)}catch(e){RET={error:e.message}}render(true)}
-const P=v=>v==null?'—':v+'%';
-function vRet(){
-  if(!RET){loadRet();return '<div class="empty">Loading…</div>'}
-  if(RET.error)return '<h1>Retention</h1><div class="empty">'+esc(RET.error)+'</div>';
-  const R=RET,k=(l,v,s)=>`<div class="card kpi"><div class="lbl">${l}</div><div class="big" style="font-size:clamp(32px,8vw,56px)">${v}</div><div class="sub">${s||''}</div></div>`;
-  return `<h1>Retention</h1><div class="sub">Interview volume, 2nd round retention and new starts.</div>
-  <div class="seg" style="margin-top:12px">${[['week','This week'],['month','This month'],['all','All time']].map(([x,l])=>`<button data-act="retr" data-v="${x}" class="${retR===x?'on':''}">${l}</button>`).join('')}</div>
-  <h2>1st round interviews</h2><div class="grid g3">${k('Scheduled',R.round1.scheduled,R.round1.pending+' still to come')}${k('Showed',R.round1.showed,R.round1.noShow+' no-shows')}${k('Show rate',P(R.round1.showPct),'showed of showed + no-show')}</div>
-  <h2>2nd round retention</h2><div class="grid g3">${k('Booked for 2nd round',R.round2.booked,R.round2.booked-R.round2.due+' still upcoming')}${k('Showed',R.round2.showed,R.round2.noShow+' no-shows')}${k('Retention',P(R.round2.retPct),'showed of everyone booked so far')}</div>
-  <div class="sub" style="margin-top:8px">Moved on from a 1st round: ${R.retention.advanced} of ${R.retention.base} who showed (${P(R.retention.advancedPct)})</div>
-  <h2>Decisions</h2><div class="grid g3">${k('Hired',R.newStarts.hired115)}${k('Not hired',R.newStarts.notHired110)}${k('BOB · brought on board',R.newStarts.bob)}</div>
-  <h2>New starts</h2><div class="grid g3">${k('Start scheduled',R.newStarts.scheduledStart,'of '+R.newStarts.bob+' brought on board')}${k('Showed',R.newStarts.showed,R.newStarts.noShow+' no-shows · '+R.newStarts.pending+' waiting')}${k('Start show rate',P(R.newStarts.showPct))}</div>
-  <h2>Last 8 weeks</h2><div class="card list">${R.weeks.slice().reverse().map(w=>`<div class="row between"><div><b>Week of ${fmtD(w.week)}</b><div class="sub">${w.scheduled} scheduled · ${w.showed} showed · ${w.noShow} no-show</div></div><div class="sub" style="text-align:right">${w.hired} hired · ${w.bob} BOB</div></div>`).join('')}</div>`}
 let TERR=null,terrSel='';
 async function loadTerr(){try{TERR=await api('/api/territories')}catch(e){TERR={error:e.message}}render(true)}
 const AMB="background:rgba(245,184,61,.18);border-color:#f5b83d;color:#fff";
@@ -875,8 +860,8 @@ function vMatch(){
     ${w?`<div class="note" style="margin:10px 0 0"><b>Focus on:</b> ${esc(w.l)} <span class="sub">(${pct(w.v)})</span></div>`:'<div class="sub" style="margin-top:10px">No numbers logged in this period.</div>'}
     ${nt.length?nt.map(e=>`<div style="margin-top:10px"><div class="sub"><b>${fmtD(e.date)}</b></div>${e.win?`<div>🏆 <b>Major Positive:</b> ${esc(e.win)}</div>`:''}${e.workOn?`<div>⭐ <b>Major Positive 2:</b> ${esc(e.workOn)}</div>`:''}${e.homework?`<div>🎯 <b>Work on:</b> ${esc(e.homework)}</div>`:''}${!e.win&&!e.workOn&&!e.homework?'<div class="sub">No notes that day.</div>':''}</div>`).join(''):'<div class="sub" style="margin-top:10px">No major positives or work-ons logged yet.</div>'}</div>`});
   return h+'</div>'}
-function tabs(){if(B.me.role==='admin')return[['prod','📈','Production'],['att','📋','Attendance'],['rides','🚗','Car rides'],['int','🗓️','Interviews'],['ret','📊','Retention']];if(B.me.role==='activations')return[['prod','📈','Production'],['orders','🧾','Orders'],['att','📋','Attendance'],['rides','🚗','Car rides'],['int','🗓️','Interviews']];const t=[['home','🏠','Home'],['log','📊','Metrics'],['orders','🧾','Orders'],['prod','📈','Production'],['team','👥','Team']];
-  t.push(['att','📋','Attendance']);t.push(['rides','🚗','Car rides']);t.push(['net','🤝','Networking']);t.push(['terr','🗺️','Territories']);t.push(['std','📏','Your Standard']);if(IS_CX()&&(B.me.seeAll||B.me.role==='owner'||B.me.role==='manager'))t.push(['match','🤝','Matchups']);t.push(['int','🗓️','Interviews']);if(B.me.jd||B.me.role==='manager'||B.me.role==='owner')t.push(['ret','📊','Retention']);if(B.me.convos)t.push(['conv','💬','Convos']);if(B.me.role==='owner'||B.me.role==='manager')t.push(['codes','🔑','People']);if(B.me.role==='owner'&&!B.me.elevated)t.push(['set','⚙️','Settings']);return t}
+function tabs(){if(B.me.role==='admin')return[['prod','📈','Production'],['att','📋','Attendance'],['rides','🚗','Car rides'],['int','🗓️','Interviews']];if(B.me.role==='activations')return[['prod','📈','Production'],['orders','🧾','Orders'],['att','📋','Attendance'],['rides','🚗','Car rides'],['int','🗓️','Interviews']];const t=[['home','🏠','Home'],['log','📊','Metrics'],['orders','🧾','Orders'],['prod','📈','Production'],['team','👥','Team']];
+  t.push(['att','📋','Attendance']);t.push(['rides','🚗','Car rides']);t.push(['net','🤝','Networking']);t.push(['terr','🗺️','Territories']);t.push(['std','📏','Your Standard']);if(IS_CX()&&(B.me.seeAll||B.me.role==='owner'||B.me.role==='manager'))t.push(['match','🤝','Matchups']);t.push(['int','🗓️','Interviews']);if(B.me.convos)t.push(['conv','💬','Convos']);if(B.me.role==='owner'||B.me.role==='manager')t.push(['codes','🔑','People']);if(B.me.role==='owner'&&!B.me.elevated)t.push(['set','⚙️','Settings']);return t}
 function render(force){
   if(!B)return;
   if(!force&&(busy||!$('#modal').classList.contains('hide')))return;
@@ -884,7 +869,7 @@ function render(force){
   if(STAFF()&&!tabs().some(x=>x[0]===tab))tab='prod';
   $('#who').textContent=B.me.name+' '+(B.me.emoji||TEAM_EMOJI[B.me.team]||'');
   $('#nav').innerHTML=tabs().map(([k,i,l])=>`<button data-act="tab" data-v="${k}" class="${tab===k?'on':''}"><b>${i}</b><span>${l}</span></button>`).join('');
-  const V={match:vMatch,std:vStd,terr:vTerr,ret:vRet,net:vNet,rides:vRides,att:vAtt,conv:vConv,home:vHome,prod:vProd,team:vTeam,log:vLog,orders:vOrders,int:vInt,codes:vCodes,set:vSet}[tab]||vHome;
+  const V={match:vMatch,std:vStd,terr:vTerr,net:vNet,rides:vRides,att:vAtt,conv:vConv,home:vHome,prod:vProd,team:vTeam,log:vLog,orders:vOrders,int:vInt,codes:vCodes,set:vSet}[tab]||vHome;
   $('#app').innerHTML='<div class="fadeup" style="padding:44px 0 30px">'+accessBanner()+V()+'</div>';
   document.querySelectorAll('[data-count]').forEach(el=>{const to=+el.dataset.count;if(!to||matchMedia('(prefers-reduced-motion:reduce)').matches)return;let t0=null;const f=ts=>{t0=t0||ts;const k=Math.min(1,(ts-t0)/700);el.textContent=Math.round(to*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)});
   if(tab==='log')bindLog();
@@ -957,7 +942,6 @@ document.addEventListener('click',async e=>{
   else if(a==='posdel'){const row=t.closest('[data-pos]');if(row)row.remove()}
   else if(a==='possave'){const positions=[...document.querySelectorAll('#poslist [data-pos]')].map(r=>({name:r.querySelector('[data-posn]').value,access:r.querySelector('[data-posa]').value}));try{const r=await api('/api/positions',{method:'PUT',body:{positions}});window.POSL=r.positions;toast('Positions saved ✓');render(true)}catch(e){toast(e.message)}}
   else if(a==='stsh'){try{await api('/api/interviews/'+id,{method:'PUT',body:{startShowed:v}});IV.find(x=>x.id===id).startShowed=v;render(true)}catch(e){toast(e.message)}}
-  else if(a==='retr'){retR=v;RET=null;render(true)}
   else if(a==='qup'){const inp=document.createElement('input');inp.type='file';inp.accept='image/*,application/pdf';inp.onchange=async()=>{const f=inp.files[0];if(!f)return;try{toast('Uploading…');const data=await shrink(f,1600,.75);if(!data)throw new Error('Could not read that file. Use a photo or a PDF.');await api('/api/questionnaire/'+id,{method:'POST',body:{data}});IV.find(x=>x.id===id).hasQuestionnaire=true;toast('Questionnaire saved ✓');IVT=0;render(true)}catch(e){toast('Not saved: '+e.message);alert('The questionnaire was NOT saved: '+e.message)}};inp.click()}
   else if(a==='resume'){const K=t.dataset.k||'resume';$('#sheet').innerHTML='<div class="row between"><h2 style="margin:0">'+(K==='resume'?'Resume':'Questionnaire')+'</h2><button class="btn ghost sm" data-act="close">Close</button></div><div id="rv" class="sub">Loading…</div>';$('#modal').classList.remove('hide');
     try{const r=await api('/api/'+K+'/'+id);$('#rv').innerHTML=r.data.startsWith('data:application/pdf')?`<iframe src="${r.data}" style="width:100%;height:70vh;border:0;border-radius:10px"></iframe>`:`<img src="${r.data}">`}catch(e){$('#rv').textContent='Could not load.'}}

@@ -5,7 +5,7 @@ One Cloudflare Pages worker (`src/index.js`) plus one single-page app (`src/page
 The same code runs two looks, chosen by the web address: an address ending `cortex-hq.pages.dev` gets the red/black "Cortex" look, anything else gets the blue "RYZE" look. Name, logo, colors, products, pay, positions, teams, emojis, conversation types and tier bonuses are all editable inside the app (owner Settings tab), so most changes need no code.
 
 ## What is in the box
-- Production, Metrics (weekly funnel charts), Team (MVP, Critical Condition / Upper Echelon, bar graph), Orders, Your Standard, Matchups, Retention, Interviews (resumes, questionnaires, 115/110 results), Convos, Attendance, Car rides, Networking, Territories, People, Settings.
+- Production, Metrics (weekly funnel charts), Team (MVP, Critical Condition / Upper Echelon, bar graph), Orders, Your Standard, Matchups, Interviews (resumes, questionnaires, 115/110 results), Convos, Attendance, Car rides, Networking, Territories, People, Settings.
 - Push alerts, 8:30 PM reminder and interview reminders (needs the cron worker).
 - Tier bonuses (weekly units) and Sunday-aware streaks.
 

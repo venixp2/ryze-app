@@ -263,6 +263,8 @@ $('#code').addEventListener('keydown',e=>{if(e.key==='Enter')$('#go').click()});
 $('#who').onclick=()=>{if(confirm('Sign out?')){CODE='';localStorage.removeItem('xe_code');location.reload()}};
 
 // ---------- math ----------
+// RYZE calls this step a bill pull; the other site keeps Presentations
+const CXS=(window.CFG||{}).preset==='cortex',PRC=CXS?'Pres':'Bill pulls',PRS=CXS?'Pres':'Bill pull',PRL=CXS?'Presentation':'Bill pull',PRF=CXS?'Presentations':'Bill pulls';
 const F=['talkTo','existing','realTalk','pres','closes','cc','sales','apps'];
 function agg(rows){const a={};F.forEach(f=>a[f]=0);rows.forEach(r=>F.forEach(f=>a[f]+=(+r[f]||0)));
   const p=(x,y)=>y>0?x/y:null;
@@ -293,10 +295,10 @@ const perSeg=()=>'<div class="seg">'+PER.map(([k,l])=>`<button data-act="per" da
 
 // ---------- views ----------
 function ring(l,v,txt){return `<div class="ringc"><div class="ring" style="--p:${v==null?0:Math.min(100,v*100).toFixed(0)}"><b>${txt}</b></div><span class="lbl">${l}</span></div>`}
-function pcts(a){return `<div class="rings">${ring('Real talk → Pres',a.tp,pct(a.tp))}${ring('Pres → Close',a.pc,pct(a.pc))}${ring('Close → MSC',a.cc2,pct(a.cc2))}${ring('MSC → Sale',a.cs,pct(a.cs))}${ring('Overall funnel',a.overall==null?null:a.overall*4,pct(a.overall))}<div class="ringc"><div class="ring" style="--p:0"><b>${loa(a.loa)}</b></div><span class="lbl">Talks per sale</span></div></div>`}
+function pcts(a){return `<div class="rings">${ring('Real talk → '+PRS,a.tp,pct(a.tp))}${ring(PRS+' → Close',a.pc,pct(a.pc))}${ring('Close → MSC',a.cc2,pct(a.cc2))}${ring('MSC → Sale',a.cs,pct(a.cs))}${ring('Overall funnel',a.overall==null?null:a.overall*4,pct(a.overall))}<div class="ringc"><div class="ring" style="--p:0"><b>${loa(a.loa)}</b></div><span class="lbl">Talks per sale</span></div></div>`}
 function pctsOld(a){return `<div class="pcts">
-<div class="pc"><span class="lbl">Real talk → Pres</span><b>${pct(a.tp)}</b></div>
-<div class="pc"><span class="lbl">Pres → Close</span><b>${pct(a.pc)}</b></div>
+<div class="pc"><span class="lbl">Real talk → ${PRS}</span><b>${pct(a.tp)}</b></div>
+<div class="pc"><span class="lbl">${PRS} → Close</span><b>${pct(a.pc)}</b></div>
 <div class="pc"><span class="lbl">Close → MSC</span><b>${pct(a.cc2)}</b></div>
 <div class="pc"><span class="lbl">MSC → Sale</span><b>${pct(a.cs)}</b></div>
 <div class="pc"><span class="lbl">Overall funnel</span><b class="red">${pct(a.overall)}</b></div>
@@ -371,7 +373,7 @@ function vHome(){
   teamsOf().forEach(t=>{const tm=B.metrics.filter(m=>inR(m.date,range())&&inT(m,t)),ta=agg(tm),tp=prod(os.filter(o=>inT(o,t)));
     const ppl=members(t).length;
     h+=`<div class="card team"><div class="row between"><h3>${esc(TN(t))}</h3><span class="tag">${ppl} ${ppl===1?'person':'people'}</span></div>
-    <div class="mini"><div><b>${tp.apps}</b><span>Apps · ${share(tp.apps,pr.apps)}</span></div><div><b>${ta.pres}</b><span>Pres</span></div><div><b>${ta.closes}</b><span>Closes</span></div><div><b class="red">${pct(ta.overall)}</b><span>Funnel</span></div></div></div>`});
+    <div class="mini"><div><b>${tp.apps}</b><span>Apps · ${share(tp.apps,pr.apps)}</span></div><div><b>${ta.pres}</b><span>${PRC}</span></div><div><b>${ta.closes}</b><span>Closes</span></div><div><b class="red">${pct(ta.overall)}</b><span>Funnel</span></div></div></div>`});
   h+='</div><h2>Top producers</h2><div class="card list">';
   const per=B.users.map(u=>({u,p:prod(os.filter(o=>o.name===u.name)),raw:os.filter(o=>o.name===u.name).reduce((s2,o)=>s2+rawMoney(o),0),a:agg(ms.filter(m=>m.name===u.name))})).sort((x,y)=>y.p.apps-x.p.apps||y.raw-x.raw||y.a.pres-x.a.pres);
   per.slice(0,8).forEach((r,i)=>{h+=`<div class="row"><span class="rank r${i+1}">${i<3?['👑','🥈','🥉'][i]:i+1}</span><div style="flex:1"><b>${esc(r.u.name)}</b> <span class="sub">${r.u.emoji||TEAM_EMOJI[r.u.team]||''}</span></div><div style="text-align:right"><b class="red" style="font-family:var(--disp);font-size:22px">${r.p.apps}</b> <span class="sub">apps</span></div></div>`});
@@ -405,7 +407,7 @@ function officeWeekChart(os,title){const ds=wkDays(),t=today(),vals=ds.map(d=>d>
 let mf=null;
 function metricsCharts(){const teams=teamsOf().filter(t=>t!=='Admin'&&canTeam(t));if(!teams.length)return '';if(!mf||!teams.includes(mf))mf=teams.includes(B.me.team)?B.me.team:teams[0];
   const ds=wkDays(),t=today(),rows=B.metrics.filter(m=>ds.includes(m.date)&&inT(m,mf)),per=ds.map(d=>agg(rows.filter(m=>m.date===d)));
-  const defs=[['tp','Talk to → Presentation'],['pc','Presentation → Close'],['cc2','Close → MSC'],['cs','MSC → Sale']];
+  const defs=[['tp','Talk to → '+PRL],['pc',PRL+' → Close'],['cc2','Close → MSC'],['cs','MSC → Sale']];
   let h=`<h2>Week at a glance</h2><div class="sub">Funnel conversion by day. 100% is the top of each chart.</div><div class="seg" style="margin-top:10px">`+teams.map(x=>`<button data-act="mf" data-v="${esc(x)}" class="${mf===x?'on':''}">${esc(TN(x))}</button>`).join('')+`</div><div class="grid gA" style="margin-top:12px">`;
   defs.forEach(([k,l],i)=>{const vals=per.map((a,j)=>ds[j]>t||a[k]==null?null:Math.round(a[k]*1000)/10);
     h+=`<div class="card"><b>${l}</b>${svgLine({labels:DAYL,series:[{name:l,color:PAL[i],vals}],yMax:100,yStep:20,fmt:v=>v+'%',pointLabels:true,label:l})}</div>`});
@@ -512,11 +514,11 @@ function vTeam(){
   let h=`<h1>Team metrics</h1><div class="sub">Everyone, by person</div>${perSeg()}<div class="seg"><button data-act="tf" data-v="all" class="${tf==='all'?'on':''}">Everyone</button>`+teamsOf().map(t=>`<button data-act="tf" data-v="${esc(t)}" class="${tf===t?'on':''}">${esc(TN(t))}</button>`).join('')+'</div>';
   const us=B.users.filter(u=>(tf==='all'||u.team===tf||(u.show||[]).includes(tf))&&canTeam(u.team)).sort(byRank);
   const ta=agg(ms.filter(m=>tf==='all'||inT(m,tf)));
-  h+=`<div class="card team"><div class="lbl">${tf==='all'?'Office':esc(tf)} total</div><div class="mini" style="grid-template-columns:repeat(4,1fr)"><div><b>${ta.realTalk}</b><span>Real talk</span></div><div><b>${ta.pres}</b><span>Pres</span></div><div><b>${ta.closes}</b><span>Closes</span></div><div><b>${ta.sales}</b><span>Sales</span></div></div>${pcts(ta)}</div><h2>By person</h2><div class="grid gA">`;
+  h+=`<div class="card team"><div class="lbl">${tf==='all'?'Office':esc(tf)} total</div><div class="mini" style="grid-template-columns:repeat(4,1fr)"><div><b>${ta.realTalk}</b><span>Real talk</span></div><div><b>${ta.pres}</b><span>${PRC}</span></div><div><b>${ta.closes}</b><span>Closes</span></div><div><b>${ta.sales}</b><span>Sales</span></div></div>${pcts(ta)}</div><h2>By person</h2><div class="grid gA">`;
   us.forEach(u=>{const a=agg(ms.filter(m=>m.name===u.name));
     h+=`<div class="card"><div class="row between"><h3>${esc(u.name)}</h3><span class="tag">${u.emoji?esc(u.emoji)+' '+esc(u.team):esc(TN(u.team).trim())}</span></div>${u.title?`<div class="sub">${esc(u.title)}</div>`:''}${B.me.role==='owner'?`<button class="btn ghost sm" style="margin-top:8px" data-act="entries" data-n="${esc(u.name)}">Manage entries</button>`:''}
-    <div class="mini"><div><b>${a.realTalk}</b><span>Real talk</span></div><div><b>${a.pres}</b><span>Pres</span></div><div><b>${a.closes}</b><span>Closes</span></div><div><b>${a.sales}</b><span>Sales</span></div></div>
-    <div class="pcts"><div class="pc"><span class="lbl">Talk → Pres</span><b>${pct(a.tp)}</b></div><div class="pc"><span class="lbl">Pres → Close</span><b>${pct(a.pc)}</b></div><div class="pc"><span class="lbl">Close → MSC</span><b>${pct(a.cc2)}</b></div><div class="pc"><span class="lbl">MSC → Sale</span><b>${pct(a.cs)}</b></div><div class="pc"><span class="lbl">Overall</span><b class="red">${pct(a.overall)}</b></div><div class="pc"><span class="lbl">Talks / sale</span><b>${loa(a.loa)}</b></div></div></div>`});
+    <div class="mini"><div><b>${a.realTalk}</b><span>Real talk</span></div><div><b>${a.pres}</b><span>${PRC}</span></div><div><b>${a.closes}</b><span>Closes</span></div><div><b>${a.sales}</b><span>Sales</span></div></div>
+    <div class="pcts"><div class="pc"><span class="lbl">Talk → ${PRS}</span><b>${pct(a.tp)}</b></div><div class="pc"><span class="lbl">${PRS} → Close</span><b>${pct(a.pc)}</b></div><div class="pc"><span class="lbl">Close → MSC</span><b>${pct(a.cc2)}</b></div><div class="pc"><span class="lbl">MSC → Sale</span><b>${pct(a.cs)}</b></div><div class="pc"><span class="lbl">Overall</span><b class="red">${pct(a.overall)}</b></div><div class="pc"><span class="lbl">Talks / sale</span><b>${loa(a.loa)}</b></div></div></div>`});
   return h+'</div>'}
 
 // ---- Log
@@ -533,7 +535,7 @@ function vLog(){
   <div class="card" style="margin-top:14px">
   <div class="two">${fld('talkTo','Talk to')}${fld('existing','Existing customer')}</div>
   <div class="note" style="margin:12px 0 0">Real talk to = Talk to − Existing: <b id="rt" class="red">${Math.max(0,v('talkTo')-v('existing'))}</b></div>
-  <div class="two">${fld('pres','Presentations')}${fld('closes','Closes')}</div>
+  <div class="two">${fld('pres',PRF)}${fld('closes','Closes')}</div>
   <div class="two">${fld('cc','MSC')}${fld('sales','Sales')}</div>
   <div id="ordbox"></div>
   <div class="sub" style="margin-top:6px">Apps today (only marked sales count): <b class="red">${lines}</b></div>
@@ -561,7 +563,7 @@ function bindLog(){
 }
 async function saveMetrics(){
   const g=i=>$('#'+i).value;const body={date:LD,talkTo:g('talkTo'),existing:g('existing'),realTalk:Math.max(0,(+g('talkTo'))-(+g('existing'))),pres:g('pres'),closes:g('closes'),cc:g('cc'),sales:g('sales'),apps:myOrders(LD).reduce((s,o)=>s+(o.lines||1),0),ps:'',win:g('win'),workOn:g('workOn'),homework:g('homework'),leader:g('leader')};
-  if(+body.pres>+body.realTalk&&+body.realTalk>0&&!confirm('Presentations are higher than real talk-tos. Save anyway?'))return;
+  if(+body.pres>+body.realTalk&&+body.realTalk>0&&!confirm(PRF+' are higher than real talk-tos. Save anyway?'))return;
   $('#savem').disabled=true;
   try{await api('/api/metrics',{method:'PUT',body});toast('Metrics saved ✓');LM.push({...body,name:B.me.name,team:B.me.team,date:LD,existing:+body.existing,ts:Date.now()});['talkTo','pres','closes','cc','sales','apps'].forEach(f=>LM[LM.length-1][f]=+body[f]);LM[LM.length-1].ps=body.ps;await refresh();LREC=await api('/api/metric?date='+LD);render(true)}
   catch(e){if(e.status===409){toast('Add your order form first');ordBox();openOrder()}else toast(e.message);$('#savem').disabled=false}
@@ -765,11 +767,11 @@ function vTerr(){
   return h}
 let NOTES=null,mtm='all';
 async function loadNotes(){try{NOTES=await api('/api/notes')}catch(e){NOTES={}}render(true)}
-function weakest(a){const d=[['tp','Talk → Presentation'],['pc','Presentation → Close'],['cc2','Close → MSC'],['cs','MSC → Sale']].filter(([k])=>a[k]!=null).sort((x,y)=>a[x[0]]-a[y[0]]);return d[0]?{l:d[0][1],v:a[d[0][0]]}:null}
+function weakest(a){const d=[['tp','Talk → '+PRL],['pc',PRL+' → Close'],['cc2','Close → MSC'],['cs','MSC → Sale']].filter(([k])=>a[k]!=null).sort((x,y)=>a[x[0]]-a[y[0]]);return d[0]?{l:d[0][1],v:a[d[0][0]]}:null}
 // Suggested pairs: match each person's weakest funnel step with the strongest teammate at that step.
 // A step only counts with enough attempts (5+ for a mentor, 3+ for the person being helped). Each mentor takes at most 2 people,
 // and nobody is both helped and a mentor in the same list.
-const STEPS=[['tp','Talk → Presentation','realTalk'],['pc','Presentation → Close','pres'],['cc2','Close → MSC','closes'],['cs','MSC → Sale','cc']];
+const STEPS=[['tp','Talk → '+PRL,'realTalk'],['pc',PRL+' → Close','pres'],['cc2','Close → MSC','closes'],['cs','MSC → Sale','cc']];
 function suggestPairs(us,ms){
   const A={};us.forEach(u=>A[u.name]=agg(ms.filter(m=>m.name===u.name)));
   const okStep=(a,s,min)=>a[s[0]]!=null&&(a[s[2]]||0)>=min;
@@ -794,7 +796,7 @@ function vMatch(){
   let h=`<h1>Matchups</h1><div class="sub">Suggested pairs, then each person's funnel, what to work on, and their latest major positives and work-ons. Talk to's per sale is green at ${(window.CFG||{}).talksPerSale||20} or fewer.</div>${perSeg()}<div class="seg"><button data-act="mtm" data-v="all" class="${mtm==='all'?'on':''}">Everyone</button>`+teams.map(t=>`<button data-act="mtm" data-v="${esc(t)}" class="${mtm===t?'on':''}">${esc(TN(t))}</button>`).join('')+'</div>'+pairsCard(us,ms)+'<h2>Everyone</h2><div class="grid gA" style="margin-top:14px">';
   us.forEach(u=>{const a=agg(ms.filter(m=>m.name===u.name)),w=weakest(a),nt=(NOTES[u.name]||[]).slice(0,4);
     h+=`<div class="card"><div class="row between"><h3>${u.emoji?esc(u.emoji)+' ':''}${esc(u.name)}</h3><span class="tag">${esc(TN(u.team).trim())}</span></div>${u.title?`<div class="sub">${esc(u.title)}</div>`:''}
-    <div class="pcts" style="margin-top:8px"><div class="pc"><span class="lbl">Talk → Pres</span><b>${pct(a.tp)}</b></div><div class="pc"><span class="lbl">Pres → Close</span><b>${pct(a.pc)}</b></div><div class="pc"><span class="lbl">Close → MSC</span><b>${pct(a.cc2)}</b></div><div class="pc"><span class="lbl">MSC → Sale</span><b>${pct(a.cs)}</b></div><div class="pc"><span class="lbl">Overall</span><b class="red">${pct(a.overall)}</b></div><div class="pc"><span class="lbl">Sales</span><b>${a.sales}</b></div><div class="pc"><span class="lbl">Talk to's / sale</span><b style="color:${a.loa==null?'inherit':a.loa<=((window.CFG||{}).talksPerSale||20)?'var(--ok)':'var(--red2)'}">${loa(a.loa)}</b></div></div>
+    <div class="pcts" style="margin-top:8px"><div class="pc"><span class="lbl">Talk → ${PRS}</span><b>${pct(a.tp)}</b></div><div class="pc"><span class="lbl">${PRS} → Close</span><b>${pct(a.pc)}</b></div><div class="pc"><span class="lbl">Close → MSC</span><b>${pct(a.cc2)}</b></div><div class="pc"><span class="lbl">MSC → Sale</span><b>${pct(a.cs)}</b></div><div class="pc"><span class="lbl">Overall</span><b class="red">${pct(a.overall)}</b></div><div class="pc"><span class="lbl">Sales</span><b>${a.sales}</b></div><div class="pc"><span class="lbl">Talk to's / sale</span><b style="color:${a.loa==null?'inherit':a.loa<=((window.CFG||{}).talksPerSale||20)?'var(--ok)':'var(--red2)'}">${loa(a.loa)}</b></div></div>
     ${w?`<div class="note" style="margin:10px 0 0"><b>Focus on:</b> ${esc(w.l)} <span class="sub">(${pct(w.v)})</span></div>`:'<div class="sub" style="margin-top:10px">No numbers logged in this period.</div>'}
     ${nt.length?nt.map(e=>`<div style="margin-top:10px"><div class="sub"><b>${fmtD(e.date)}</b></div>${e.win?`<div>🏆 <b>Major Positive:</b> ${esc(e.win)}</div>`:''}${e.workOn?`<div>⭐ <b>Major Positive 2:</b> ${esc(e.workOn)}</div>`:''}${e.homework?`<div>🎯 <b>Work on:</b> ${esc(e.homework)}</div>`:''}${!e.win&&!e.workOn&&!e.homework?'<div class="sub">No notes that day.</div>':''}</div>`).join(''):'<div class="sub" style="margin-top:10px">No major positives or work-ons logged yet.</div>'}</div>`});
   return h+'</div>'}
@@ -868,7 +870,7 @@ document.addEventListener('click',async e=>{
   else if(a==='possave'){const positions=[...document.querySelectorAll('#poslist [data-pos]')].map(r=>({name:r.querySelector('[data-posn]').value,access:r.querySelector('[data-posa]').value}));try{const r=await api('/api/positions',{method:'PUT',body:{positions}});window.POSL=r.positions;toast('Positions saved ✓');render(true)}catch(e){toast(e.message)}}
   else if(a==='entries'){const n=t.dataset.n;
     const ms=B.metrics.filter(m=>m.name===n).sort((a,b)=>b.date.localeCompare(a.date)),os=B.orders.filter(o=>o.name===n).sort((a,b)=>b.date.localeCompare(a.date));
-    $('#sheet').innerHTML=`<div class="row between"><h2 style="margin:0">${esc(n)}'s entries</h2><button class="btn ghost sm" data-act="close">Close</button></div><div class="sub">Delete only the ones that are wrong. This cannot be undone.</div><h2>Daily numbers</h2><div class="list">${ms.length?ms.map(m=>`<div class="row between"><span>${fmtD(m.date)}<br><span class="sub">${m.realTalk} real talk · ${m.pres} pres · ${m.closes} closes · ${m.sales} sales</span></span><button class="btn ghost sm" data-act="delmetric" data-n="${esc(n)}" data-d="${m.date}">Delete</button></div>`).join(''):'<div class="empty">None</div>'}</div><h2>Orders</h2><div class="list">${os.length?os.map(o=>`<div class="row between"><span>${fmtD(o.date)}<br><span class="sub">${esc(o.code||(o.lines+o.product))}${o.sale===false?' · not a sale':''}</span></span><button class="btn ghost sm" data-act="delord2" data-id="${o.id}" data-d="${o.date}">Delete</button></div>`).join(''):'<div class="empty">None</div>'}</div>`;
+    $('#sheet').innerHTML=`<div class="row between"><h2 style="margin:0">${esc(n)}'s entries</h2><button class="btn ghost sm" data-act="close">Close</button></div><div class="sub">Delete only the ones that are wrong. This cannot be undone.</div><h2>Daily numbers</h2><div class="list">${ms.length?ms.map(m=>`<div class="row between"><span>${fmtD(m.date)}<br><span class="sub">${m.realTalk} real talk · ${m.pres} ${PRC.toLowerCase()} · ${m.closes} closes · ${m.sales} sales</span></span><button class="btn ghost sm" data-act="delmetric" data-n="${esc(n)}" data-d="${m.date}">Delete</button></div>`).join(''):'<div class="empty">None</div>'}</div><h2>Orders</h2><div class="list">${os.length?os.map(o=>`<div class="row between"><span>${fmtD(o.date)}<br><span class="sub">${esc(o.code||(o.lines+o.product))}${o.sale===false?' · not a sale':''}</span></span><button class="btn ghost sm" data-act="delord2" data-id="${o.id}" data-d="${o.date}">Delete</button></div>`).join(''):'<div class="empty">None</div>'}</div>`;
     $('#modal').classList.remove('hide')}
   else if(a==='delmetric'){if(confirm('Delete '+t.dataset.n+"'s numbers for "+t.dataset.d+'?')){await api('/api/metric?name='+encodeURIComponent(t.dataset.n)+'&date='+t.dataset.d,{method:'DELETE'});B.metrics=B.metrics.filter(m=>!(m.name===t.dataset.n&&m.date===t.dataset.d));LM.length=0;closeModal();toast('Deleted');render(true)}}
   else if(a==='delord2'){if(confirm('Delete this order?')){await api('/api/orders/'+id+'?date='+t.dataset.d,{method:'DELETE'});LDEL.add(id);B.orders=B.orders.filter(o=>o.id!==id);OLIST=null;closeModal();toast('Deleted');render(true)}}

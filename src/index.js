@@ -336,17 +336,6 @@ export default {
         await env.XE_DATA.put("cronsent:eod:" + today, "1", { expirationTtl: 172800 });
         await sendPushAll(env, "⏰ 8:30: submit your metrics. Production is uploaded, check the board."); sent.push("eod");
       }
-      for (const k of await listAll(env, "i:")) {
-        const r = k.metadata; if (!r || r.date !== today || r.status !== "Scheduled") continue;
-        const t = String(r.time || "").trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([ap]m?)?$/i); if (!t) continue;
-        let h = +t[1]; const mi = +(t[2] || 0), ap = (t[3] || "").toLowerCase();
-        if (ap.startsWith("p") && h < 12) h += 12; if (ap.startsWith("a") && h === 12) h = 0;
-        const diff = h * 60 + mi - nowMin;
-        if (diff >= 0 && diff <= 15 && !(await env.XE_DATA.get("cronsent:iv:" + r.id))) {
-          await env.XE_DATA.put("cronsent:iv:" + r.id, "1", { expirationTtl: 172800 });
-          await sendPushAll(env, "Interview in " + (diff || 1) + " min: " + String(r.name || "candidate").slice(0, 40) + (r.interviewer ? " with " + String(r.interviewer).slice(0, 40) : "")); sent.push("iv:" + r.id);
-        }
-      }
       try { await rebuildStd(env); } catch (e) {}
       try { const th = await checkTerritories(env); if (th.length) sent.push("terr:" + th.join(",")); } catch (e) {}
       return J({ ok: true, sent });
@@ -379,9 +368,9 @@ export default {
     }
     const me = await who(req, env);
     if (!me) return J({ error: "locked" }, 401);
-    // office admins (recruiting) only touch interviews and see the roster
+    // office admins and activations only see the roster plus a few read-only screens
     const staff = me.role === "admin" || me.role === "activations";
-    if (staff && !/^\/api\/(board|interviews|resume|questionnaire)/.test(p) && !(m === "GET" && (p === "/api/attendance" || p === "/api/rides" || p === "/api/pulse")) && !(me.role === "activations" && m === "GET" && /^\/api\/(orders|photo\/)/.test(p))) return J({ error: "no" }, 403);
+    if (staff && !/^\/api\/board/.test(p) && !(m === "GET" && (p === "/api/attendance" || p === "/api/rides" || p === "/api/pulse")) && !(me.role === "activations" && m === "GET" && /^\/api\/(orders|photo\/)/.test(p))) return J({ error: "no" }, 403);
 
     // roster (no codes) + metric/order summaries visible to everyone signed in
     // tiny "something just happened" signal so every open screen can react within seconds
@@ -573,154 +562,6 @@ export default {
       if (!(me.role === "owner" || me.role === "manager" || me.seeAll)) return J({ error: "no" }, 403);
       return J((await env.XE_DATA.get("notesx", "json")) || {});
     }
-    // interview result: the interviewer or shadow posts 115 (hire) / 110 (no hire) + feedback; only owner, office manager and admins read everyone's
-    if ((mm = p.match(/^\/api\/interviews\/(\w+)\/feedback$/))) {
-      const iid = mm[1], iv = await env.XE_DATA.get("i:" + iid, "json");
-      if (!iv) return J({ error: "gone" }, 404);
-      const mine = iv.interviewer === me.name || iv.shadow === me.name, seeAllFb = ["owner", "manager", "admin"].includes(me.role) || me.jd;
-      if (m === "POST") {
-        if (!mine) return J({ error: "Only the interviewer or shadow can post the result" }, 403);
-        const b = await req.json().catch(() => ({}));
-        if (b.decision !== "115" && b.decision !== "110") return J({ error: "Pick Hire or No hire" }, 400);
-        if (await env.XE_DATA.get("fb:" + iid + ":" + me.name)) return J({ error: "Your result is already submitted and locked" }, 409);
-        const fbk = str(b.feedback, 1500).trim();
-        if (!fbk) return J({ error: "Write your feedback on the candidate" }, 400);
-        await env.XE_DATA.put("fb:" + iid + ":" + me.name, fbk, { metadata: { by: me.name, decision: b.decision, ts: Date.now() } });
-        if (!iv.hasFeedback || iv.status === "Scheduled") { iv.hasFeedback = true; if (iv.status === "Scheduled") iv.status = "Showed"; await env.XE_DATA.put("i:" + iid, JSON.stringify(iv), { metadata: iv }); }
-        return J({ ok: true });
-      }
-      if (m === "GET") {
-        if (!seeAllFb && !mine) return J({ error: "no" }, 403);
-        const ks = (await listAll(env, "fb:" + iid + ":")).filter(k => seeAllFb || (k.metadata && k.metadata.by === me.name));
-        return J(await Promise.all(ks.map(async k => ({ ...(k.metadata || {}), feedback: await env.XE_DATA.get(k.name) }))));
-      }
-    }
-    // interviews: owner + manager only
-    if (p === "/api/interviews") {
-      if (m !== "GET" && !isAdmin(me)) return J({ error: "no" }, 403);
-      if (m === "GET") {
-        const ks = await listAll(env, "i:"), seeAll = isAdmin(me) || me.jd, qx = (await env.XE_DATA.get("qidx", "json")) || {}, allI = ks.map(k => k.metadata).filter(Boolean).map(r => qx[r.id] ? { ...r, hasQuestionnaire: true } : r), nk = r => String(r.name || "").trim().toLowerCase();
-        const vis = allI.filter(r => seeAll || r.interviewer === me.name || r.shadow === me.name);
-        // the list lags ~60s after a write, so check my own result directly
-        await Promise.all(vis.filter(r => r.interviewer === me.name || r.shadow === me.name).slice(0, 60).map(async r => { if (await env.XE_DATA.get("fb:" + r.id + ":" + me.name)) r.myFb = true; }));
-        return J(vis.map(r => { if (r.round !== 2) return r; const r1 = allI.find(x => x.id !== r.id && nk(x) === nk(r) && x.hasQuestionnaire) || allI.find(x => x.round !== 2 && nk(x) === nk(r) && (x.hasQuestionnaire || x.hasResume)); return r1 ? { ...r, link: { id: r1.id, hasQuestionnaire: !!r1.hasQuestionnaire, hasResume: !!r1.hasResume } } : r; }));
-      }
-      if (m === "POST") {
-        const b = await req.json().catch(() => ({}));
-        if (!str(b.name).trim() || !isDate(b.date)) return J({ error: "Name and date required" }, 400);
-        const id = rid();
-        const rec = { id, name: str(b.name, 100), date: b.date, time: str(b.time, 10), role: str(b.role, 100), interviewer: str(b.interviewer, 60), shadow: str(b.shadow, 60), status: "Scheduled", round: [1, 2, 3].includes(+b.round) ? +b.round : 1, notes: str(b.notes, 800), by: me.name, hasResume: !!b.resume };
-        if (b.resume) { if (String(b.resume).length > 2400000) return J({ error: "Resume file too large" }, 413); await env.XE_DATA.put("rs:" + id, String(b.resume)); }
-        await env.XE_DATA.put("i:" + id, JSON.stringify(rec), { metadata: rec });
-        return J({ ok: true, id, rec });
-      }
-    }
-    // "Update interviews": bulk upsert from ApplicantStream (run by Claude from the owner's signed-in browser).
-    // Each item has ext = ApplicantStream's id for that interview, so re-running updates instead of duplicating.
-    // Only schedule fields and status come from ApplicantStream; interviewer, shadow and notes set in RYZE are kept.
-    if (p === "/api/interviews/sync" && m === "POST") {
-      if (!(me.role === "owner" || me.role === "manager")) return J({ error: "no" }, 403);
-      const b = await req.json().catch(() => ({})), items = Array.isArray(b.items) ? b.items.slice(0, 600) : [];
-      const ST = ["Scheduled", "Showed", "No-show", "Hired", "Not hired", "BOB"], map = (await env.XE_DATA.get("ivext", "json")) || {};
-      let added = 0, updated = 0, same = 0, skipped = 0;
-      for (const x of items) {
-        let ext = str(x.ext, 80).trim(); const name = str(x.name, 100).trim();
-        if (!ext || !name || !isDate(x.date)) { skipped++; continue; }
-        // Saturday on the ApplicantStream calendar = BOB (Saturday orientation): its own round and its own key
-        const sat = new Date(x.date + "T12:00:00Z").getUTCDay() === 6;
-        if (sat) ext = ext.replace(/-(r\d|bob)$/, "") + "-bob";
-        // resume link from ApplicantStream (their own file host only)
-        const ru = str(x.resumeUrl, 400).trim(), resumeUrl = /^https:\/\/(www\.)?applicantstream\.com\/attachday\/[\w\/.-]+\.(pdf|docx?)$/i.test(ru) ? ru : "";
-        const round = sat ? 3 : [1, 2, 3].includes(+x.round) ? +x.round : 1, status = ST.includes(x.status) ? x.status : "Scheduled";
-        const cur = map[ext] ? await env.XE_DATA.get("i:" + map[ext], "json") : null;
-        if (cur) {
-          const before = JSON.stringify(cur);
-          cur.name = name; cur.date = x.date; if (x.time !== undefined) cur.time = str(x.time, 10); cur.round = round;
-          if (x.role) cur.role = str(x.role, 100);
-          if (resumeUrl) cur.resumeUrl = resumeUrl;
-          // never move a final decision made in RYZE (Hired / Not hired / BOB) back to an earlier status
-          if (!["Hired", "Not hired", "BOB"].includes(cur.status) || ["Hired", "Not hired", "BOB"].includes(status)) cur.status = status;
-          if (JSON.stringify(cur) === before) { same++; continue; }
-          await env.XE_DATA.put("i:" + cur.id, JSON.stringify(cur), { metadata: cur }); updated++;
-        } else {
-          let lead = "";
-          if (round === 2) { const r1id = map[ext.replace(/-r2$/, "-r1")]; const r1 = r1id ? await env.XE_DATA.get("i:" + r1id, "json") : null; if (r1 && r1.lead2) lead = r1.lead2; }
-          const id = rid(), rec = { id, name, date: x.date, time: str(x.time, 10), role: str(x.role, 100), interviewer: lead, lead2: lead, shadow: "", status, round, notes: str(x.notes, 800), by: "ApplicantStream", src: "AS", ext, hasResume: false, resumeUrl };
-          await env.XE_DATA.put("i:" + id, JSON.stringify(rec), { metadata: rec }); map[ext] = id; added++;
-        }
-      }
-      await env.XE_DATA.put("ivext", JSON.stringify(map));
-      const info = { ts: Date.now(), by: me.name, added, updated, same, skipped, range: str(b.range, 60) };
-      await env.XE_DATA.put("ivsync", JSON.stringify(info));
-      return J({ ok: true, ...info });
-    }
-    // Assign the leader who will do a candidate's 2nd round. On a 1st round card it is saved as lead2 (carried to their
-    // 2nd round when it syncs); on a 2nd round card it is the interviewer. Only the owner can assign.
-    if ((mm = p.match(/^\/api\/interviews\/(\w+)\/assign$/)) && m === "PUT") {
-      // only the owner and the admin team assign: not office managers, leaders, temporary CEO access, or an owner helping out as an associate
-      if (!((me.role === "owner" && !me.elevated && !/associate/i.test(me.title || "")) || me.role === "admin")) return J({ error: "Only the owner and admins can assign interviews" }, 403);
-      const cur = await env.XE_DATA.get("i:" + mm[1], "json"); if (!cur) return J({ error: "gone" }, 404);
-      const b = await req.json().catch(() => ({})), lead = str(b.leader, 60).trim();
-      if (lead && !(await users(env)).some(u => u.name === lead)) return J({ error: "Pick someone from the list" }, 400);
-      cur.lead2 = lead; if (cur.round === 2) cur.interviewer = lead;
-      await env.XE_DATA.put("i:" + cur.id, JSON.stringify(cur), { metadata: cur });
-      return J({ ok: true, rec: cur });
-    }
-    if (p === "/api/interviews/sync" && m === "GET") return J((await env.XE_DATA.get("ivsync", "json")) || {});
-    if ((mm = p.match(/^\/api\/interviews\/(\w+)$/)) && m === "PUT" && !isAdmin(me)) {
-      const iv0 = await env.XE_DATA.get("i:" + mm[1], "json");
-      if (!iv0) return J({ error: "gone" }, 404);
-      if (iv0.interviewer !== me.name && iv0.shadow !== me.name) return J({ error: "no" }, 403);
-      const b0 = await req.json().catch(() => ({}));
-      if (!["Scheduled", "Showed", "No-show"].includes(b0.status) || !["Scheduled", "Showed", "No-show"].includes(iv0.status)) return J({ error: "You can mark Showed or No-show" }, 403);
-      iv0.status = b0.status; await env.XE_DATA.put("i:" + mm[1], JSON.stringify(iv0), { metadata: iv0 });
-      return J({ ok: true });
-    }
-    if ((mm = p.match(/^\/api\/interviews\/(\w+)$/))) {
-      if (!isAdmin(me)) return J({ error: "no" }, 403);
-      if (m === "DELETE" && (me.role === "admin" || me.role === "activations")) return J({ error: "no" }, 403);
-      const cur = await env.XE_DATA.get("i:" + mm[1], "json");
-      if (!cur) return J({ error: "gone" }, 404);
-      if (m === "PUT") {
-        const b = await req.json().catch(() => ({}));
-        const ST = ["Scheduled", "Showed", "No-show", "Hired", "Not hired", "BOB"];
-        if (ST.includes(b.status)) cur.status = b.status;
-        if (b.notes !== undefined) cur.notes = str(b.notes, 800);
-        if (b.interviewer !== undefined) cur.interviewer = str(b.interviewer, 60);
-        if (b.shadow !== undefined) cur.shadow = str(b.shadow, 60);
-        if (isDate(b.date)) cur.date = b.date;
-        if (b.time !== undefined) cur.time = str(b.time, 10);
-        if ([1, 2, 3].includes(+b.round)) cur.round = +b.round;
-        if (b.startDate !== undefined) cur.startDate = isDate(b.startDate) ? b.startDate : "";
-        if (b.startShowed !== undefined) cur.startShowed = ["yes", "no"].includes(b.startShowed) ? b.startShowed : "";
-        await env.XE_DATA.put("i:" + mm[1], JSON.stringify(cur), { metadata: cur });
-        return J({ ok: true });
-      }
-      if (m === "DELETE") { await env.XE_DATA.delete("i:" + mm[1]); await env.XE_DATA.delete("rs:" + mm[1]); await env.XE_DATA.delete("qs:" + mm[1]); return J({ ok: true }); }
-    }
-    if ((mm = p.match(/^\/api\/(resume|questionnaire)\/(\w+)$/))) {
-      const kind = mm[1], iid = mm[2], pre = kind === "resume" ? "rs:" : "qs:";
-      const iv = await env.XE_DATA.get("i:" + iid, "json");
-      if (!iv) return J({ error: "gone" }, 404);
-      if (m === "GET") {
-        let okv = isAdmin(me) || me.jd || iv.interviewer === me.name || iv.shadow === me.name;
-        if (!okv) { const nk = String(iv.name || "").trim().toLowerCase(); okv = (await listAll(env, "i:")).map(k => k.metadata).filter(Boolean).some(r => String(r.name || "").trim().toLowerCase() === nk && (r.interviewer === me.name || r.shadow === me.name)); }
-        if (!okv) return J({ error: "no" }, 403);
-        return J({ data: await env.XE_DATA.get(pre + iid) });
-      }
-      if (m === "POST" && kind === "questionnaire") {
-        if (me.role !== "admin") return J({ error: "Only admins upload the first round questionnaire" }, 403);
-        const b = await req.json().catch(() => ({}));
-        if (typeof b.data !== "string" || !b.data.startsWith("data:")) return J({ error: "bad file" }, 400);
-        if (b.data.length > 9000000) return J({ error: "File too large (over about 6 MB). Take a photo instead or shrink the PDF." }, 413);
-        await env.XE_DATA.put("qs:" + iid, b.data);
-        iv.hasQuestionnaire = true;
-        await env.XE_DATA.put("i:" + iid, JSON.stringify(iv), { metadata: iv });
-        const qx = (await env.XE_DATA.get("qidx", "json")) || {}; qx[iid] = String(iv.name || "").trim().toLowerCase(); await env.XE_DATA.put("qidx", JSON.stringify(qx));
-        return J({ ok: true });
-      }
-    }
-
     // networking: everyone logs who they are networking with. the CEO sees all; teammates see their own team's
     if (p === "/api/network") {
       const vis = r => me.role === "owner" || r.owner === me.name || r.team === me.team || (me.show || []).includes(r.team);

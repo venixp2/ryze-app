@@ -295,9 +295,9 @@ const perSeg=()=>'<div class="seg">'+PER.map(([k,l])=>`<button data-act="per" da
 
 // ---------- views ----------
 function ring(l,v,txt){return `<div class="ringc"><div class="ring" style="--p:${v==null?0:Math.min(100,v*100).toFixed(0)}"><b>${txt}</b></div><span class="lbl">${l}</span></div>`}
-function pcts(a){return `<div class="rings">${ring('Real talk → '+PRS,a.tp,pct(a.tp))}${ring(PRS+' → Close',a.pc,pct(a.pc))}${ring('Close → MSC',a.cc2,pct(a.cc2))}${ring('MSC → Sale',a.cs,pct(a.cs))}${ring('Overall funnel',a.overall==null?null:a.overall*4,pct(a.overall))}<div class="ringc"><div class="ring" style="--p:0"><b>${loa(a.loa)}</b></div><span class="lbl">Talks per sale</span></div></div>`}
+function pcts(a){return `<div class="rings">${ring('Talk tos → '+PRS,a.tp,pct(a.tp))}${ring(PRS+' → Close',a.pc,pct(a.pc))}${ring('Close → MSC',a.cc2,pct(a.cc2))}${ring('MSC → Sale',a.cs,pct(a.cs))}${ring('Overall funnel',a.overall==null?null:a.overall*4,pct(a.overall))}<div class="ringc"><div class="ring" style="--p:0"><b>${loa(a.loa)}</b></div><span class="lbl">Talks per sale</span></div></div>`}
 function pctsOld(a){return `<div class="pcts">
-<div class="pc"><span class="lbl">Real talk → ${PRS}</span><b>${pct(a.tp)}</b></div>
+<div class="pc"><span class="lbl">Talk tos → ${PRS}</span><b>${pct(a.tp)}</b></div>
 <div class="pc"><span class="lbl">${PRS} → Close</span><b>${pct(a.pc)}</b></div>
 <div class="pc"><span class="lbl">Close → MSC</span><b>${pct(a.cc2)}</b></div>
 <div class="pc"><span class="lbl">MSC → Sale</span><b>${pct(a.cs)}</b></div>

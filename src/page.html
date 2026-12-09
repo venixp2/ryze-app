@@ -146,14 +146,14 @@ body{padding-bottom:calc(98px + env(safe-area-inset-bottom))}
 .rui{position:relative;overflow:hidden;border-radius:22px;padding:18px 20px;display:flex;align-items:center;gap:16px;background:linear-gradient(150deg,color-mix(in srgb,var(--red) 22%,transparent),var(--s90) 70%) padding-box,linear-gradient(140deg,color-mix(in srgb,var(--red2) 70%,transparent),rgba(255,255,255,.06) 45%,color-mix(in srgb,var(--red2) 30%,transparent)) border-box;border:1px solid transparent;box-shadow:0 24px 60px -26px color-mix(in srgb,var(--red) 70%,transparent),inset 0 1px 0 rgba(255,255,255,.08)}
 .rui::before{content:"";position:absolute;inset:auto -30% -70% -30%;height:150%;background:radial-gradient(ellipse at 50% 100%,color-mix(in srgb,var(--red) 45%,transparent),transparent 60%);pointer-events:none}
 .rui::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.10),transparent);transform:skewX(-18deg);animation:ruiSheen 7s ease-in-out 1.2s infinite;pointer-events:none}
-.rui .em{position:relative;flex:none;width:64px;height:64px}
+.rui .em{position:relative;flex:none;width:64px;height:64px;filter:drop-shadow(0 0 16px color-mix(in srgb,var(--red) 75%,transparent))}
 .rui .em .ch{animation:ruiRise 3.2s ease-in-out infinite}.rui .em .ch:nth-child(2){animation-delay:.25s}.rui .em .ch:nth-child(3){animation-delay:.5s}
-.rui .tx{position:relative;min-width:0}
-.rui .k{font-size:10px;letter-spacing:.34em;text-transform:uppercase;color:var(--red2);font-weight:700}
-.rui .nm{font-family:var(--disp);font-weight:700;text-transform:uppercase;letter-spacing:.06em;line-height:1;font-size:clamp(22px,3.6vw,34px);margin-top:6px;background:linear-gradient(90deg,#fff 45%,var(--red2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.rui .tx{position:relative;min-width:0;isolation:isolate}.rui .tx::before{content:"";position:absolute;z-index:-1;left:-14%;right:-10%;top:18%;bottom:-24%;background:radial-gradient(ellipse 60% 55% at 40% 60%,color-mix(in srgb,var(--red) 55%,transparent),transparent 72%);filter:blur(14px);opacity:.85;pointer-events:none}
+.rui .k{font-size:10px;letter-spacing:.34em;text-transform:uppercase;color:var(--red2);font-weight:700;text-shadow:0 0 12px color-mix(in srgb,var(--red2) 80%,transparent)}
+.rui .nm{font-family:var(--disp);font-weight:700;text-transform:uppercase;letter-spacing:.06em;line-height:1;font-size:clamp(22px,3.6vw,34px);margin-top:6px;background:linear-gradient(90deg,#fff 45%,var(--red2));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 14px color-mix(in srgb,var(--red2) 70%,transparent)) drop-shadow(0 6px 10px rgba(0,0,0,.55))}
 .rui .nm small{font-size:.42em;letter-spacing:.3em;margin-left:6px;vertical-align:middle;-webkit-text-fill-color:var(--t3)}
-.rui .tg{font-size:12px;color:var(--t2);margin-top:8px;letter-spacing:.04em}
-.rui .bar{height:2px;width:56px;margin-top:10px;border-radius:2px;background:linear-gradient(90deg,var(--red2),transparent)}
+.rui .tg{font-size:12px;color:var(--t2);margin-top:8px;letter-spacing:.04em;text-shadow:0 2px 12px color-mix(in srgb,var(--red) 70%,transparent)}
+.rui .bar{height:2px;width:72px;margin-top:12px;border-radius:2px;background:linear-gradient(90deg,var(--red2),transparent);box-shadow:0 0 12px 1px color-mix(in srgb,var(--red2) 70%,transparent)}
 @media(min-width:900px){.rui{flex-direction:column;align-items:flex-start;padding:26px 28px;min-height:200px;justify-content:center}.rui .em{width:84px;height:84px}}
 @media(min-width:1800px){.rui .em{width:104px;height:104px}.rui .nm{font-size:44px}.rui .tg{font-size:15px}}
 @keyframes ruiRise{50%{transform:translateY(-3px)}}@keyframes ruiSheen{0%,70%{left:-60%}100%{left:130%}}

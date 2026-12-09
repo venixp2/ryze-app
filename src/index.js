@@ -718,6 +718,7 @@ export default {
       if (b.restMin !== undefined && +b.restMin >= 0 && +b.restMin <= 365) out.restMin = Math.round(+b.restMin);
       if (b.restIdeal !== undefined && +b.restIdeal >= 0 && +b.restIdeal <= 365) out.restIdeal = Math.round(+b.restIdeal);
       if (b.standardDays !== undefined && +b.standardDays >= 1 && +b.standardDays <= 7) out.standardDays = Math.round(+b.standardDays);
+      ["goalDay", "goalWeek", "goalMonth"].forEach(f => { if (b[f] !== undefined && b[f] !== "" && +b[f] >= 0 && +b[f] <= 100000) out[f] = Math.round(+b[f]); });
       ["churnE", "churnG"].forEach(f => { if (b[f] !== undefined && [1, 2, 3, 4, 5].includes(+b[f])) out[f] = +b[f]; });
       if (Array.isArray(b.tiers) && b.tiers.length >= 1 && b.tiers.length <= 8) { const tl = b.tiers.map(t => ({ min: Math.round(+t.min), amount: Math.round(+t.amount * 100) / 100 })).filter(t => t.min >= 1 && t.min <= 200 && t.amount >= 0 && t.amount <= 100000).sort((a, b2) => a.min - b2.min); if (tl.length) out.tiers = tl; }
       if (b.theme === "navy" || b.theme === "noir") out.theme = b.theme;

@@ -181,8 +181,8 @@ body{padding-bottom:calc(98px + env(safe-area-inset-bottom))}
 .gset .picks button.on{background:var(--red);border-color:var(--red);color:#fff}
 @keyframes gFill{from{width:0}}@media(prefers-reduced-motion:reduce){.goal .fill{animation:none}}
 .rui .ruibg{position:absolute;inset:0;z-index:0;border-radius:inherit;overflow:hidden;pointer-events:none}
-.rui .ruibg i{position:absolute;inset:0;background-size:cover;background-position:center 40%;opacity:0;transition:opacity 1.6s ease}
-.rui .ruibg i.on{opacity:1;animation:ruiKB 9s ease-out both}
+.rui .ruibg i{position:absolute;inset:0;background-size:cover;background-position:center 40%;opacity:0;transition:opacity .7s ease}
+.rui .ruibg i.on{opacity:1;animation:ruiKB 2.8s ease-out both}
 .rui .ruibg::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,color-mix(in srgb,var(--bg) 92%,transparent) 0%,color-mix(in srgb,var(--bg) 72%,transparent) 45%,color-mix(in srgb,var(--bg) 30%,transparent) 100%),linear-gradient(0deg,color-mix(in srgb,var(--bg) 70%,transparent),transparent 55%),linear-gradient(150deg,color-mix(in srgb,var(--red) 28%,transparent),transparent 60%)}
 .rui.ph::before{z-index:0}.rui.ph .em,.rui.ph .tx{z-index:1}.rui.ph::after{z-index:2}
 .rui .dots{position:absolute;right:16px;bottom:12px;z-index:1;display:flex;gap:5px}.rui .dots b{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.3)}.rui .dots b.on{background:#fff;box-shadow:0 0 8px var(--red2)}
@@ -197,7 +197,7 @@ body{padding-bottom:calc(98px + env(safe-area-inset-bottom))}
 @media(min-width:1800px){.rui.ph{min-height:440px}.rui.ph .em{width:96px;height:96px}}
 @media(max-width:899px){.greet.wb{gap:0}.greet.wb>div:first-child{display:contents}.greet.wb .rui{order:1;margin:16px 0 4px}.greet.wb>div:first-child>.sub,.greet.wb>div:first-child>.seg{order:2}.rui.ph{min-height:250px}}
 @media(min-width:600px) and (max-width:899px){.rui.ph{min-height:330px}}
-@keyframes ruiKB{from{transform:scale(1.02)}to{transform:scale(1.1)}}
+@keyframes ruiKB{from{transform:scale(1.02)}to{transform:scale(1.06)}}
 .phg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
 .phg .pt{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:var(--card2) center/cover no-repeat;border:1px solid var(--line)}
 .phg .pt button{position:absolute;top:6px;right:6px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:16px;line-height:1;cursor:pointer}
@@ -439,8 +439,8 @@ function ruiBg(){const o=phOrder();if(!o.length)return '';const c=o[PHI%o.length
   return `<div class="ruibg" id="ruibg"><i class="on" style="background-image:url('${phUrl(c)}')"></i><i></i></div>`}
 function phNext(){const el=document.getElementById('ruibg'),o=phOrder();if(!el||o.length<2||document.hidden)return;PHI=(PHI+1)%o.length;const u=phUrl(o[PHI]),im=new Image();
   im.onload=()=>{const ls=el.querySelectorAll('i'),cur=el.querySelector('i.on'),nx=[...ls].find(x=>x!==cur);if(!nx)return;nx.style.backgroundImage=`url('${u}')`;nx.classList.add('on');cur.classList.remove('on')};im.src=u;
-  const n=new Image();n.src=phUrl(o[(PHI+1)%o.length])}
-setInterval(phNext,6500);
+  for(let k=1;k<=3;k++){const n=new Image();n.src=phUrl(o[(PHI+k)%o.length])}}
+setInterval(phNext,2000);
 function phPrep(f){return new Promise((res,rej)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const W=960,H=540,w=im.naturalWidth,h=im.naturalHeight;let sx=0,sy=0,sw=w,sh=h;if(w/h>16/9){sw=h*16/9;sx=(w-sw)/2}else{sh=w*9/16;sy=Math.max(0,Math.min(h-sh,h*0.4-sh/2))}const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,W,H);URL.revokeObjectURL(u);let q=.72,d=c.toDataURL('image/jpeg',q);while(d.length>560000&&q>.35){q-=.1;d=c.toDataURL('image/jpeg',q)}res(d)};im.onerror=()=>rej(new Error("That file isn't a photo the browser can read"));im.src=u})}
 function vGoal(){const c=B.cfg||window.CFG||{},u=esc(c.unit||'apps'),gw=+c.goalWeek||0;
   const sp=period,so=OFF;period='week';OFF=0;let card='';try{card=goalCard(prod(rowsO()))}finally{period=sp;OFF=so}

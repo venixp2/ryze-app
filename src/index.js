@@ -171,7 +171,7 @@ async function sendPushAll(env, text, names) {
 // ---- territories: areas worked by leaders, 2% penetration, rest period
 const etToday = () => { const t = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()).map(x => [x.type, x.value])); return t.year + "-" + t.month + "-" + t.day; };
 const dayDiff = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 86400000);
-async function getTerr(env) { const t = (await env.XE_DATA.get("terr", "json")) || {}; return { areas: Array.isArray(t.areas) ? t.areas : [], works: Array.isArray(t.works) ? t.works : [] }; }
+async function getTerr(env) { const t = (await env.XE_DATA.get("terr", "json")) || {}; return { areas: Array.isArray(t.areas) ? t.areas : [], works: Array.isArray(t.works) ? t.works : [], ovSyncedAt: t.ovSyncedAt || 0, ovUnmatched: Array.isArray(t.ovUnmatched) ? t.ovUnmatched : [] }; }
 const sameArea = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 function restOf(t, area, today, cfg) {
   const last = t.works.filter(w => w.status === "done" && sameArea(w.area, area) && w.restStart).map(w => w.restStart).sort().pop();
@@ -181,8 +181,41 @@ function restOf(t, area, today, cfg) {
 }
 function salesOf(w, orders, us, today) {
   const lead = us.find(u => u.name === w.leader), team = lead && lead.team && !["Admin", "Leadership"].includes(lead.team) ? lead.team : null;
-  const members = new Set([w.leader, ...(team ? us.filter(u => u.team === team && u.role !== "admin" && u.role !== "activations").map(u => u.name) : [])]);
+  const members = w.src === "ov" ? new Set(w.reps || []) : new Set([w.leader, ...(team ? us.filter(u => u.team === team && u.role !== "admin" && u.role !== "activations").map(u => u.name) : [])]);
   return orders.filter(o => o && o.sale !== false && o.date >= w.start && o.date <= (w.restStart || today) && members.has(o.name)).reduce((a, o) => a + (o.lines || 1), 0);
+}
+// ---- Ownerville territory sync (pulled through the owner's Chrome; RYZE can't sign in to Ownerville itself)
+const ovDate = x => { const m = String(x || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/); if (!m) return ""; const y = m[3].length === 2 ? "20" + m[3] : m[3]; return y + "-" + m[1].padStart(2, "0") + "-" + m[2].padStart(2, "0"); };
+const fold = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+function ovMatch(raw, names, alias) {
+  if (alias[raw]) return names.includes(alias[raw]) ? alias[raw] : "";
+  const [f, l] = fold(raw).replace(/\./g, "").split(/\s+/), li = (l || "")[0] || "";
+  let c = names.filter(n => fold(n).split(/\s+/)[0] === f);
+  if (c.length > 1 && li) { const full = c.filter(n => { const t = fold(n).split(/\s+/); return t.length > 1 && t[1][0] === li; }); c = full.length ? full : c.filter(n => fold(n).split(/\s+/).length < 2); }
+  return c.length === 1 ? c[0] : "";
+}
+async function ovApply(env, t) {
+  const alias = (await env.XE_DATA.get("ovalias", "json")) || {}, names = (await users(env)).filter(u => u.role !== "admin" && u.role !== "activations").map(u => u.name), un = new Set();
+  t.works.filter(w => w.src === "ov").forEach(w => {
+    w.repMap = (w.ovReps || []).map(r => { const n = ovMatch(r, names, alias); if (!n && w.status === "active") un.add(r); return n; });
+    w.reps = [...new Set(w.repMap.filter(Boolean))];
+    w.leader = w.reps[0] || (w.ovReps || [])[0] || "";
+  });
+  return [...un];
+}
+async function prefillRides(env, date) {
+  const t = await getTerr(env), cur = (await listAll(env, "r:" + date + ":")).map(k => k.metadata).filter(Boolean), taken = new Set(cur.flatMap(r => r.members)), made = [], solo = [];
+  for (const w of t.works.filter(w => w.src === "ov" && w.status === "active" && w.start <= date && (!w.end || w.end >= date))) {
+    const free = (w.reps || []).filter(n => !taken.has(n));
+    if (free.length < 2) { free.forEach(n => solo.push({ name: n, terr: w.area })); continue; }
+    const nCars = Math.ceil(free.length / 4), per = Math.ceil(free.length / nCars);
+    for (let i = 0; i < free.length; i += per) {
+      const members = free.slice(i, i + per); if (members.length < 2) { solo.push({ name: members[0], terr: w.area }); continue; }
+      const id = rid(), rec = { id, date, members, leader: members[0], by: "Ownerville", terr: w.area, terrId: w.id };
+      await env.XE_DATA.put("r:" + date + ":" + id, JSON.stringify(rec), { metadata: rec }); members.forEach(n => taken.add(n)); made.push(rec);
+    }
+  }
+  return { made, solo };
 }
 async function checkTerritories(env) {
   const t = await getTerr(env), act = t.works.filter(w => w.status === "active" && w.leads > 0);
@@ -190,12 +223,12 @@ async function checkTerritories(env) {
   const cfg = await getCfg(env), us = await users(env), orders = (await listMeta(env, "o:")).map(k => k.metadata).filter(Boolean), today = etToday(), hit = [];
   for (const w of act) {
     const need = Math.max(1, Math.ceil(w.leads * (cfg.terrPct || 2) / 100)), sales = salesOf(w, orders, us, today);
-    if (sales >= need) { w.status = "done"; w.restStart = today; w.penetratedOn = today; w.salesAtHit = sales; hit.push({ w, sales }); }
+    if (sales >= need) { if (w.src === "ov") { if (!w.penetratedOn) { w.penetratedOn = today; w.salesAtHit = sales; hit.push({ w, sales }); } } else { w.status = "done"; w.restStart = today; w.penetratedOn = today; w.salesAtHit = sales; hit.push({ w, sales }); } }
   }
   if (hit.length) {
     await env.XE_DATA.put("terr", JSON.stringify(t));
     const owners = us.filter(u => u.role === "owner").map(u => u.name);
-    for (const h of hit) await sendPushAll(env, "🎯 Penetration hit in " + h.w.area + ": " + h.sales + " sales on " + h.w.leads + " leads (" + (cfg.terrPct || 2) + "%). " + h.w.leader + " can rest it now.", [h.w.leader, ...owners]);
+    for (const h of hit) await sendPushAll(env, "🎯 Penetration hit in " + h.w.area + ": " + h.sales + " sales on " + h.w.leads + " leads (" + (cfg.terrPct || 2) + "%). " + (h.w.src === "ov" ? "Time to plan its rest in Ownerville." : h.w.leader + " can rest it now."), [...(h.w.src === "ov" ? (h.w.reps || []) : [h.w.leader]), ...owners]);
   }
   return hit.map(h => h.w.area);
 }
@@ -517,12 +550,50 @@ export default {
       const t = await getTerr(env), cfg = await getCfg(env), today = etToday(), canWork = me.jd || me.role === "owner" || me.role === "manager", isOwner = me.role === "owner";
       const save = () => env.XE_DATA.put("terr", JSON.stringify(t));
       const owners = async () => (await users(env)).filter(u => u.role === "owner").map(u => u.name);
+      if (p === "/api/territories/ovsync" && m === "POST") {
+        if (!isOwner || me.elevated) return J({ error: "Only the owner can sync from Ownerville" }, 403);
+        const b = await req.json().catch(() => ({})), items = Array.isArray(b.items) ? b.items.slice(0, 60) : null;
+        if (!items) return J({ error: "No territories sent" }, 400);
+        const seen = new Set(), now = Date.now();
+        for (const it of items) {
+          const name = str(it.name, 40).trim(), reps = (Array.isArray(it.reps) ? it.reps : []).map(x => str(x, 40).trim()).filter(Boolean).slice(0, 12), start = ovDate(it.start), end = ovDate(it.end), leads = Math.max(0, Math.round(+String(it.locations || 0).replace(/[^\d]/g, "")) || 0);
+          if (!name || !start || !reps.length) continue;
+          const key = fold(name) + "|" + start + "|" + fold(reps[0]); seen.add(key);
+          let w = t.works.find(x => x.src === "ov" && x.ovKey === key);
+          if (!w) { w = { id: rid(), src: "ov", ovKey: key, area: name + " · " + reps[0].split(/\s+/)[0], start, status: "active", ts: now }; t.works.push(w); }
+          Object.assign(w, { ovName: name, ovReps: reps, end, leads, ovLast: str(it.last, 30), status: w.status === "done" && !w.endedByOv ? w.status : "active" });
+          delete w.endedByOv; delete w.restStart;
+        }
+        let ended = 0;
+        t.works.filter(w => w.src === "ov" && w.status === "active" && !seen.has(w.ovKey)).forEach(w => { w.status = "done"; w.restStart = today; w.endedByOv = true; ended++; });
+        // Ownerville replaces hand-entered areas: close any still open
+        let closed = 0;
+        t.works.filter(w => w.src !== "ov" && (w.status === "active" || w.status === "pending")).forEach(w => { w.status = w.status === "pending" ? "denied" : "done"; w.restStart = w.restStart || today; w.replacedByOv = true; closed++; });
+        const unmatched = await ovApply(env, t);
+        t.ovSyncedAt = now; t.ovUnmatched = unmatched;
+        if (t.works.length > 1500) t.works = t.works.slice(-1500);
+        await save(); ctx.waitUntil(checkTerritories(env));
+        let rides = null; if (b.prefill) rides = await prefillRides(env, isDate(b.date) ? b.date : today);
+        return J({ ok: true, active: seen.size, ended, closed, unmatched, rides });
+      }
+      if (p === "/api/territories/ovalias" && m === "POST") {
+        if (!isOwner) return J({ error: "Only the owner can match names" }, 403);
+        const b = await req.json().catch(() => ({})), ov = str(b.ov, 40).trim(), name = str(b.name, 40).trim(), al = (await env.XE_DATA.get("ovalias", "json")) || {};
+        if (!ov) return J({ error: "bad" }, 400);
+        if (name) al[ov] = name; else delete al[ov];
+        await env.XE_DATA.put("ovalias", JSON.stringify(al));
+        t.ovUnmatched = await ovApply(env, t); await save();
+        return J({ ok: true, unmatched: t.ovUnmatched });
+      }
       if (p === "/api/territories" && m === "GET") {
         const us = await users(env), orders = (await listMeta(env, "o:")).map(k => k.metadata).filter(Boolean), pct = cfg.terrPct || 2;
         const works = t.works.filter(w => w.status !== "denied").slice(-300).reverse().map(w => { const sales = salesOf(w, orders, us, today), need = Math.max(1, Math.ceil((w.leads || 0) * pct / 100)); return { ...w, sales, need, left: Math.max(0, need - sales) }; });
         const names = [...new Set([...t.areas, ...t.works.map(w => w.area)])].sort((a, b) => a.localeCompare(b));
         const rest = names.map(a => { const r = restOf(t, a, today, cfg), cur = t.works.find(w => (w.status === "active" || w.status === "pending") && sameArea(w.area, a)); return { area: a, ...r, holder: cur ? cur.leader : "", holderStatus: cur ? cur.status : "" }; });
-        return J({ today, pct, restMin: cfg.restMin ?? 60, restIdeal: cfg.restIdeal ?? 90, canWork, isOwner, areas: names, rest, works });
+        const rt = (await listAll(env, "r:" + today + ":")).map(k => k.metadata).filter(Boolean);
+        works.forEach(w => { if (w.src === "ov") w.cars = rt.filter(r => r.terrId === w.id || (r.members || []).some(n => (w.reps || []).includes(n))).map(r => ({ leader: r.leader, members: r.members })); });
+        const ov = t.ovSyncedAt ? { syncedAt: t.ovSyncedAt, unmatched: isOwner ? (t.ovUnmatched || []) : [], people: isOwner ? us.filter(x => x.role !== "admin" && x.role !== "activations").map(x => x.name) : [] } : null;
+        return J({ today, pct, restMin: cfg.restMin ?? 60, restIdeal: cfg.restIdeal ?? 90, canWork: canWork && !ov, isOwner, areas: names, rest, works, ov });
       }
       if (p === "/api/territories" && m === "POST") {
         if (!canWork) return J({ error: "Only leaders can start a territory" }, 403);
@@ -620,6 +691,14 @@ export default {
       }
     }
     // car rides: everyone signed in can view; junior directors and above (jd) edit. 2 or 3 people per car, one route leader
+    if (p === "/api/rides/prefill" && m === "POST") {
+      if (!me.jd) return J({ error: "Only the CEO, ASMs and junior directors can edit car rides" }, 403);
+      const b = await req.json().catch(() => ({}));
+      if (!isDate(b.date)) return J({ error: "Bad date" }, 400);
+      const r = await prefillRides(env, b.date);
+      if (r.made.length) ctx.waitUntil(sendPushAll(env, "Car rides set for " + b.date + " from territories"));
+      return J({ ok: true, ...r });
+    }
     if (p === "/api/rides") {
       if (m === "GET") {
         const f = u.searchParams.get("from") || "0000-00-00", t = u.searchParams.get("to") || "9999-99-99";
@@ -635,7 +714,8 @@ export default {
         const taken = (await listAll(env, "r:" + b.date + ":")).map(k => k.metadata).filter(Boolean).filter(r => r.id !== b.id).flatMap(r => r.members);
         const dup = members.find(x => taken.includes(x));
         if (dup) return J({ error: dup + " is already in another car that day" }, 400);
-        const id = b.id && /^\w+$/.test(b.id) ? b.id : rid(), rec = { id, date: b.date, members, leader: b.leader, by: me.name };
+        const id = b.id && /^\w+$/.test(b.id) ? b.id : rid(), old = b.id ? await env.XE_DATA.get("r:" + b.date + ":" + id, "json") : null, rec = { id, date: b.date, members, leader: b.leader, by: me.name };
+        if (old && old.terr) { rec.terr = old.terr; rec.terrId = old.terrId; }
         const wasNew = !(b.id && /^\w+$/.test(b.id));
         await env.XE_DATA.put("r:" + b.date + ":" + id, JSON.stringify(rec), { metadata: rec });
         if (wasNew) ctx.waitUntil(sendPushAll(env, "Car rides submitted for " + b.date));

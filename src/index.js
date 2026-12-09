@@ -721,6 +721,16 @@ export default {
     }
     // owner: list codes / reset one
     if (p === "/api/codes" && m === "GET") { if (me.role !== "owner" && me.role !== "manager") return J({ error: "no" }, 403); const all = await users(env); return J(me.elevated || me.role === "manager" ? all.map(x => x.role === "owner" ? { ...x, code: "hidden" } : x) : all); }
+    if (p === "/api/goal-day" && m === "PUT") {
+      if (me.role !== "owner" || me.elevated) return J({ error: "Only the owner can set the daily goal" }, 403);
+      const b = await req.json().catch(() => ({})), d = String(b.date || "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return J({ error: "Bad date" }, 400);
+      const stored = (await env.XE_DATA.get("config", "json")) || {}, gd = Object.assign({}, stored.goalDates || {});
+      if (b.goal === null || b.goal === "") delete gd[d];
+      else { const n = Math.round(+b.goal); if (!(n >= 0 && n <= 100000)) return J({ error: "Goal must be a number from 0 to 100000" }, 400); gd[d] = n; }
+      const keep = Object.keys(gd).sort().slice(-90), out = {}; keep.forEach(k => out[k] = gd[k]);
+      stored.goalDates = out; await env.XE_DATA.put("config", JSON.stringify(stored)); return J({ ok: true, goalDates: out });
+    }
     if (p === "/api/photos" && (m === "POST" || m === "PUT")) {
       if (me.role !== "owner" || me.elevated) return J({ error: "Only the owner can change office photos" }, 403);
       const b = await req.json().catch(() => ({})), cur = await getCfg(env), list = Array.isArray(cur.photos) ? cur.photos.slice() : [];

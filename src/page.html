@@ -162,11 +162,11 @@ body{padding-bottom:calc(98px + env(safe-area-inset-bottom))}
 .goal .left{display:flex;align-items:baseline;gap:10px;margin-top:6px}
 .goal .left b{font-family:var(--disp);font-weight:700;line-height:.9;font-size:clamp(46px,8vw,84px);color:#fff;text-shadow:0 0 30px color-mix(in srgb,var(--red2) 55%,transparent)}
 .goal .left span{font-family:var(--disp);text-transform:uppercase;letter-spacing:.06em;font-size:clamp(16px,2.4vw,24px);color:var(--t1)}
-.goal .of{text-align:right;font-size:14px;color:var(--t2)}.goal .of b{display:block;font-family:var(--disp);font-size:clamp(22px,3vw,30px);color:#fff;letter-spacing:.03em}
+.goal .of{text-align:right;font-size:14px;color:var(--t2)}.goal .of .rem{font-family:var(--disp);text-transform:uppercase;letter-spacing:.06em;font-size:clamp(15px,1.8vw,20px);color:var(--t1);white-space:nowrap}.goal .of b{font-family:var(--disp);font-size:clamp(26px,3.2vw,36px);color:#fff;letter-spacing:.03em;text-shadow:0 0 18px color-mix(in srgb,var(--red2) 50%,transparent)}.goal .of .pc2{margin-top:4px}
 .goal .track{position:relative;height:14px;margin-top:14px;border-radius:99px;background:rgba(255,255,255,.07);box-shadow:inset 0 1px 3px rgba(0,0,0,.5);overflow:visible}
 .goal .fill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,var(--red),var(--red2));box-shadow:0 0 18px color-mix(in srgb,var(--red2) 70%,transparent);animation:gFill .9s cubic-bezier(.2,.8,.2,1) both}
 .goal .fill::after{content:"";position:absolute;right:-3px;top:50%;width:20px;height:20px;margin-top:-10px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--red2) 55%,transparent),0 0 18px var(--red2)}
-@media(max-width:619px){.goal .of{text-align:left;width:100%;margin-top:-2px}.goal .of b{display:inline;margin-right:6px;font-size:24px}}
+@media(max-width:619px){.goal .of{text-align:left;width:100%;margin-top:-2px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.goal .of b{font-size:24px}.goal .of .pc2{margin:0}}
 .goal .ticks{position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),rgba(255,255,255,.18) calc(25% - 1px) 25%);border-radius:99px;pointer-events:none}
 .goal .ft{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:13px;color:var(--t2)}
 .goal.hit{background:linear-gradient(150deg,rgba(54,211,153,.22),var(--s90) 75%) padding-box,linear-gradient(120deg,rgba(54,211,153,.75),rgba(255,255,255,.06) 50%,rgba(54,211,153,.3)) border-box}
@@ -407,7 +407,7 @@ function goalCard(pr){if(period==='all')return '';const c=B.cfg||window.CFG||{},
   const lbl=past?'Office goal · '+esc(PER.find(p=>p[0]===period)[1].replace('This ','That ')).replace('Today','That day'):'Office goal · '+esc(PER.find(p=>p[0]===period)[1]);
   const big=`<b data-count="${done}">${done}</b><span>/ ${g} ${unit}</span>`;
   const foot=hit?(past?'Goal hit 🎉':'Goal hit. Keep stacking 🎉'):past?`Finished ${left} short`:dl>1?`About ${Math.ceil(left/dl)} a day for the ${dl} working days left`:period==='today'?'Every app counts today':'Last working day: finish strong';
-  return `<div class="goal${hit?' hit':''}"><div class="gt"><div><div class="k">${hit?'🎯 ':''}${lbl}</div><div class="left">${big}</div></div><div class="of">${hit?`<b>${done-g>0?'+'+(done-g):'✓'}</b>${done-g>0?'over goal':'goal hit'}`:`<b>${left}</b>${unit} to go`} · ${Math.round(done/g*100)}%</div></div><div class="track"><div class="fill" style="width:${w}%"></div><div class="ticks"></div></div><div class="ft"><span>${foot}</span></div></div>`}
+  return `<div class="goal${hit?' hit':''}"><div class="gt"><div><div class="k">${hit?'🎯 ':''}${lbl}</div><div class="left">${big}</div></div><div class="of"><div class="rem">${hit?`<b>${done-g>0?'+'+(done-g):'✓'}</b> ${done-g>0?'over goal':'goal hit'}`:`<b>${left}</b> ${unit} remaining`}</div><div class="pc2">${Math.round(done/g*100)}% of goal</div></div></div><div class="track"><div class="fill" style="width:${w}%"></div><div class="ticks"></div></div><div class="ft"><span>${foot}</span></div></div>`}
 function vGoal(){const c=B.cfg||window.CFG||{},u=esc(c.unit||'apps'),gw=+c.goalWeek||0;
   const sp=period,so=OFF;period='week';OFF=0;let card='';try{card=goalCard(prod(rowsO()))}finally{period=sp;OFF=so}
   return `<h1>Office goals</h1><div class="sub">Set what the whole office is chasing. Everyone sees the live "${u} to go" tracker on Home, and it updates as sales come in.</div>

@@ -553,7 +553,7 @@ export default {
       if (p === "/api/territories/ovsync" && m === "POST") {
         if (!isOwner || me.elevated) return J({ error: "Only the owner can sync from Ownerville" }, 403);
         const b = await req.json().catch(() => ({})), items = Array.isArray(b.items) ? b.items.slice(0, 60) : null;
-        if (!items) return J({ error: "No territories sent" }, 400);
+        if (!items || !items.length) return J({ error: "No territories sent. Nothing was changed." }, 400);
         const seen = new Set(), now = Date.now();
         for (const it of items) {
           const name = str(it.name, 40).trim(), reps = (Array.isArray(it.reps) ? it.reps : []).map(x => str(x, 40).trim()).filter(Boolean).slice(0, 12), start = ovDate(it.start), end = ovDate(it.end), leads = Math.max(0, Math.round(+String(it.locations || 0).replace(/[^\d]/g, "")) || 0);

@@ -309,8 +309,15 @@ const PATCHES = [
   { flag: "patch_sabrina_remove1", fn: us => { const i = us.findIndex(y => y.name.toLowerCase().split(/\s+/)[0] === "sabrina"); if (i < 0) return false; us.splice(i, 1); return true; } },
   { flag: "patch_sabrina_ma1", fn: us => { const x = us.find(y => y.name.toLowerCase().split(/\s+/)[0] === "sabrina"); if (!x) return false; x.title = "Marketing Associate"; return true; } },
   // The CEO (Dee) and any admins with no team picked sat on the placeholder "Team". They go on the admin team (shown as "Admin team").
+  { flag: "patch_levels_tree1", fn: treeLevels },
   { flag: "patch_admin_team1", fn: us => { let n = 0; us.forEach(u => { if (["owner", "admin", "activations"].includes(u.role) && (!u.team || u.team === "Team")) { u.team = "Admin"; n++; } }); return n > 0; } }
 ];
+// Career levels from the Rise Up team tree (M.I.T. path). They rank people on the Team tab and set their daily app standard:
+// leaders (Assistant Director, Junior Director, Team Lead Level 1) vs reps (Senior Rep, Client Rep). Separate from position, which sets access.
+const LEVELS = ["Owner", "Assistant Director", "Junior Director", "Team Lead Level 1", "Senior Rep", "Client Rep"];
+// The team tree as of Dec 9, 2026 (first names, with the other spellings people use). Only fills in people with no level yet.
+const TREE_LEVELS = { "Junior Director": ["yakeen", "amran", "josh", "joshua"], "Team Lead Level 1": ["brooke", "aalaysha", "younis", "courtney", "mena", "isaiah"], "Senior Rep": ["leslie", "mike", "michael"], "Client Rep": ["andrew", "alfonzo", "alfonso", "frank", "mo", "mohamed", "jaywan", "raki", "rakibul", "yousif", "yousef"] };
+function treeLevels(us) { let n = 0; us.forEach(u => { if (u.level || u.role === "admin" || u.role === "activations") return; const f = u.name.toLowerCase().split(/\s+/)[0]; if (u.role === "owner" && !/^sabrina/.test(f)) { u.level = "Owner"; n++; return; } const lv = Object.keys(TREE_LEVELS).find(k => TREE_LEVELS[k].includes(f)); if (lv) { u.level = lv; n++; } }); return n > 0; }
 function toJD(us, first) {
   const xs = us.filter(y => y.role !== "owner" && y.name.toLowerCase().split(/\s+/)[0] === first);
   xs.forEach(x => { x.title = "Junior Director"; x.role = "rep"; x.jd = true; });
@@ -490,7 +497,7 @@ export default {
     // tiny "something just happened" signal so every open screen can react within seconds
     if (p === "/api/pulse" && m === "GET") return J({ ...((await env.XE_DATA.get("pulse", "json")) || { n: 0 }), build: BUILD });
     if (p === "/api/board" && m === "GET") {
-      const us = (await users(env)).filter(x => x.role !== "admin" && x.role !== "activations").map(({ name, team, role, show, title, payMult, emoji }) => ({ name, team, role, show: show || [], title: title || "", payMult: payMult || 1, emoji: emoji || "" }));
+      const us = (await users(env)).filter(x => x.role !== "admin" && x.role !== "activations").map(({ name, team, role, show, title, payMult, emoji, level }) => ({ name, team, role, show: show || [], title: title || "", payMult: payMult || 1, emoji: emoji || "", level: level || "" }));
             const ms = (await listMeta(env, "m:")).map(k => k.metadata).filter(Boolean);
       const os = (await listMeta(env, "o:")).map(k => k.metadata).filter(Boolean);
       const prices = (await env.XE_DATA.get("prices", "json")) || DEFAULT_PRICES;
@@ -939,6 +946,7 @@ export default {
       if (b.restMin !== undefined && +b.restMin >= 0 && +b.restMin <= 365) out.restMin = Math.round(+b.restMin);
       if (b.restIdeal !== undefined && +b.restIdeal >= 0 && +b.restIdeal <= 365) out.restIdeal = Math.round(+b.restIdeal);
       if (b.standardDays !== undefined && +b.standardDays >= 1 && +b.standardDays <= 7) out.standardDays = Math.round(+b.standardDays);
+      ["stdLeader", "stdRep"].forEach(f => { if (b[f] !== undefined && b[f] !== "" && +b[f] >= 0 && +b[f] <= 20) out[f] = Math.round(+b[f] * 2) / 2; });
       ["goalDay", "goalWeek", "goalMonth"].forEach(f => { if (b[f] !== undefined && b[f] !== "" && +b[f] >= 0 && +b[f] <= 100000) out[f] = Math.round(+b[f]); });
       ["churnE", "churnG"].forEach(f => { if (b[f] !== undefined && [1, 2, 3, 4, 5].includes(+b[f])) out[f] = +b[f]; });
       if (Array.isArray(b.tiers) && b.tiers.length >= 1 && b.tiers.length <= 8) { const tl = b.tiers.map(t => ({ min: Math.round(+t.min), amount: Math.round(+t.amount * 100) / 100 })).filter(t => t.min >= 1 && t.min <= 200 && t.amount >= 0 && t.amount <= 100000).sort((a, b2) => a.min - b2.min); if (tl.length) out.tiers = tl; }
@@ -1026,6 +1034,7 @@ export default {
         let c; do { c = newCode(); } while (us.some(y => y.code === c));
         const nu = { name: nm, team: pos.role === "admin" || pos.role === "activations" ? "Admin" : (str(b.team, 40).trim() || "Team"), role: pos.role, jd: pos.jd, convos: !!pos.convos, title: b.position, code: c };
         if (typeof b.emoji === "string" && b.emoji.trim()) nu.emoji = str(b.emoji, 8).trim();
+        if (LEVELS.includes(b.level)) nu.level = b.level;
         us.push(nu); await env.XE_DATA.put("users", JSON.stringify(us));
         return J({ ok: true, code: c });
       }
@@ -1039,6 +1048,7 @@ export default {
           x.role = pos.role; x.jd = pos.jd; x.convos = !!pos.convos; x.title = b.position; if (pos.role === "admin" || pos.role === "activations") x.team = "Admin";
         }
         if (typeof b.emoji === "string") { const e = str(b.emoji, 8).trim(); if (e) x.emoji = e; else delete x.emoji; }
+        if (typeof b.level === "string") { if (LEVELS.includes(b.level)) x.level = b.level; else if (!b.level) delete x.level; }
         if (typeof b.email === "string") { const e = str(b.email, 120).trim(); if (!e) delete x.email; else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) x.email = e; else return J({ error: "That email doesn't look right" }, 400); }
         if (typeof b.seeAll === "boolean" && isOwnerMe) { if (b.seeAll) x.seeAll = true; else delete x.seeAll; }
         if (b.team && x.role !== "admin" && x.role !== "activations") x.team = str(b.team, 40).trim();

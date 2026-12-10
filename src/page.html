@@ -360,7 +360,23 @@ const rowsO=()=>{const r=range();return B.orders.filter(o=>inR(o.date,r))};
 const UM=()=>{const m={};B.users.forEach(u=>m[u.name]=u);return m};
 const inT=(r,T)=>{const u=UM()[r.name];return u?(u.team===T||(u.show||[]).includes(T)):r.team===T};
 // team order: directors/ASMs first, then team leads, then everyone else; owners last
-const rankOf=u=>{const t=u.title||'';return /director|\bASM\b|assistant manager/i.test(t)?0:/team lead/i.test(t)?1:u.role==='manager'?2:/associate/i.test(t)?(u.role==='owner'?4:3):u.role==='owner'?9:3}; // an owner helping out as an associate (Sabrina) sits after the other associates
+// career levels from the team tree (set per person in People). Leaders: AD, JD, Team Lead Level 1. Reps: Senior Rep, Client Rep.
+const LEVELS=['Owner','Assistant Director','Junior Director','Team Lead Level 1','Senior Rep','Client Rep'];
+const LVL_EMO={'Owner':'👑','Assistant Director':'💼','Junior Director':'⭐','Team Lead Level 1':'🔥','Senior Rep':'🎯','Client Rep':'🌱'};
+const levelOf=u=>{if(!u)return '';if(u.level)return u.level;const t=u.title||'';return u.role==='owner'?'Owner':/assistant director/i.test(t)?'Assistant Director':/junior director|\bASM\b|assistant manager/i.test(t)?'Junior Director':/team lead/i.test(t)?'Team Lead Level 1':''};
+const isLeaderL=l=>l==='Assistant Director'||l==='Junior Director'||l==='Team Lead Level 1';
+const stdL=()=>{const c=B.cfg||window.CFG||{};return {lead:c.stdLeader!=null?+c.stdLeader:2,rep:c.stdRep!=null?+c.stdRep:1}};
+const dailyStd=u=>{const l=levelOf(u);return l==='Owner'?0:isLeaderL(l)?stdL().lead:stdL().rep};
+const rankOf=u=>{const l=levelOf(u),i=LEVELS.indexOf(l);return l==='Owner'?9:i<0?(u.role==='manager'?2.5:6):i}; // no level yet: after Client Reps; owner last
+// field days (Mon..standardDays) between two dates
+const fieldDays=(f,t)=>{const n=(B.cfg&&B.cfg.standardDays)||5;let c=0,d=f;for(let k=0;d<=t&&k<2000;k++,d=addDays(d,1)){const wd=(new Date(d+'T12:00:00').getDay()+6)%7;if(wd<n)c++}return c};
+// apps vs daily standard over the selected period: target counts today; "behind" only counts days already over
+const dayOver=()=>{const n=new Date();return n.getHours()*60+n.getMinutes()>=20*60+30}; // today counts as over after the 8:30 PM reminder
+const startOf=n=>{let m='';B.orders.concat(B.metrics||[]).forEach(o=>{if(o.name===n&&(!m||o.date<m))m=o.date});return m}; // first day they logged anything
+function stdRow(u,os,r){const sd=dailyStd(u),t=today(),st=startOf(u.name)||t,first=r[0]>st?r[0]:st,last=r[1]>t?t:r[1],a=prod(os.filter(o=>o.name===u.name)).apps;
+  if(last<first)return {u,a,sd,target:0,past:0,state:'future'};
+  const days=fieldDays(first,last),pastDays=last===t&&!dayOver()?fieldDays(first,addDays(t,-1)):days,target=sd*days,past=sd*pastDays;
+  return {u,a,sd,days,target,past,state:!sd?'none':a>=target?'hit':a>=past?'pace':'behind'}}
 const byRank=(a,b)=>rankOf(a)-rankOf(b);
 const members=T=>B.users.filter(u=>u.team===T||(u.show||[]).includes(T)).sort(byRank);
 const teamsOf=()=>{const s=[];B.users.forEach(u=>{[u.team].concat(u.show||[]).forEach(t=>{if(!s.includes(t))s.push(t)})});return s};
@@ -529,28 +545,41 @@ function mvpCard(os,scope){const base=scope?os.filter(o=>inT(o,scope)):os,total=
   if(!b||!b.a)return '';const p=Math.round(b.a/total*100);
   return `<div class="card" style="${gold}"><div class="lbl">🏆 MVP · ${scope?esc(TN(scope).trim()):'Office'}</div><div class="big" style="font-size:clamp(30px,7vw,52px);color:#fff">${esc(b.u.name)} ${b.u.emoji?esc(b.u.emoji):''}</div><div class="sub"><b style="color:#f5b83d">${p}%</b> of ${scope?'team':'office'} production · ${b.a} of ${total} apps${b.u.title?' · '+esc(b.u.title):''}</div></div>`}
 function stdDone(){const now=new Date(),wd=(now.getDay()+6)%7,late=now.getHours()*60+now.getMinutes()>=20*60+30;return wd>=5?5:Math.min(5,wd+(late?1:0))}
-function teamStatus(T){const std=(B.std&&B.std.all)||{},ms=B.users.filter(u=>u.team===T&&u.role!=='admin'&&u.role!=='activations');if(!ms.length)return null;
+function teamStatus(T){const ms=B.users.filter(u=>u.team===T&&u.role!=='admin'&&u.role!=='activations'&&dailyStd(u)>0);if(!ms.length)return null;
+  // this week so far: days count once they're over (8:30 PM), like the end-of-day reminder
   const cw=addDays(today(),-((new Date(today()+'T12:00:00').getDay()+6)%7)),dn=stdDone(),days=dn||1,from=dn?cw:today(),to=dn?(((new Date().getDay()+6)%7)>=5?today():addDays(cw,dn-1)):today();
-  const have=ms.filter(u=>std[u.name]&&std[u.name].daily!=null),missing=ms.length-have.length;
-  if(!have.length)return {n:ms.length,ok:0,below:0,missing,state:'none'};
-  let ok=0;have.forEach(u=>{const a=B.orders.filter(o=>o.name===u.name&&o.sale!==false&&o.date>=from&&o.date<=to).reduce((s,o)=>s+(o.lines||1),0);if(a>=std[u.name].daily*days)ok++});
+  const have=ms,missing=0,wr=[cw,addDays(cw,6)],wo=B.orders.filter(o=>inR(o.date,wr));
+  let ok=0;have.forEach(u=>{if(stdRow(u,wo,wr).state!=='behind')ok++});
   const n=have.length,below=n-ok;return {n,ok,below,missing,state:below/n>0.5?'critical':ok/n>0.8?'upper':'mid'}}
 function statusChip(T){const s=teamStatus(T);if(!s)return '';if(s.state==='none')return `<div class="sub" style="margin-top:8px">No Standards submitted yet</div>`;
-  if(s.state==='critical')return `<div class="note" style="margin:8px 0 0;border-color:var(--red);background:color-mix(in srgb,var(--red) 22%,transparent)"><b>🚨 Critical Condition</b><div class="sub">${s.below} of ${s.n} below their daily Standard${s.missing?' · '+s.missing+' not submitted':''}</div></div>`;
-  if(s.state==='upper')return `<div class="note ok" style="margin:8px 0 0;border-color:#f5b83d;background:rgba(245,184,61,.16)"><b>👑 The Upper Echelon</b><div class="sub">${s.ok} of ${s.n} at or above their daily Standard${s.missing?' · '+s.missing+' not submitted':''}</div></div>`;
-  return `<div class="sub" style="margin-top:8px">${s.ok} of ${s.n} at or above daily Standard${s.missing?' · '+s.missing+' not submitted':''}</div>`}
+  if(s.state==='critical')return `<div class="note" style="margin:8px 0 0;border-color:var(--red);background:color-mix(in srgb,var(--red) 22%,transparent)"><b>🚨 Critical Condition</b><div class="sub">${s.below} of ${s.n} behind their daily standard this week</div></div>`;
+  if(s.state==='upper')return `<div class="note ok" style="margin:8px 0 0;border-color:#f5b83d;background:rgba(245,184,61,.16)"><b>👑 The Upper Echelon</b><div class="sub">${s.ok} of ${s.n} on pace with their daily standard this week</div></div>`;
+  return `<div class="sub" style="margin-top:8px">${s.ok} of ${s.n} on pace with their daily standard this week</div>`}
+function stdBoard(os,scope){const r=range(),L=stdL(),us=B.users.filter(u=>u.role!=='admin'&&u.role!=='activations'&&levelOf(u)!=='Owner'&&(!scope||u.team===scope||(u.show||[]).includes(scope))&&canTeam(u.team));
+  const rows=us.map(u=>stdRow(u,os,r)),groups=LEVELS.concat(['']).map(l=>({l,rows:rows.filter(x=>levelOf(x.u)===l).sort((a,b)=>b.a-a.a||a.u.name.localeCompare(b.u.name))})).filter(g=>g.rows.length);
+  const rated=rows.filter(x=>x.sd>0&&x.target>0),hit=rated.filter(x=>x.state==='hit').length,beh=rated.filter(x=>x.state==='behind').length;
+  const chip=x=>x.state==='hit'?'<span class="tag g">✓ At standard</span>':x.state==='pace'?'<span class="tag">⏳ On pace</span>':x.state==='behind'?`<span class="tag red">${Math.max(0,x.past-x.a)} behind</span>`:'';
+  const bar=x=>{const p=x.target?Math.min(100,x.a/x.target*100):0;return `<div style="height:6px;border-radius:9px;background:var(--card2);overflow:hidden;margin-top:6px"><i style="display:block;height:100%;width:${p.toFixed(0)}%;background:${x.state==='hit'?'var(--ok)':x.state==='behind'?'var(--red)':'var(--red2)'}"></i></div>`};
+  let h=`<h2>Standards by title</h2><div class="card"><div class="row between" style="flex-wrap:wrap;gap:8px"><div><b>Leaders ${L.lead} app${L.lead===1?'':'s'}/day</b> · <b>Reps ${L.rep} app${L.rep===1?'':'s'}/day</b><div class="sub">${esc(rangeLabel()||PER.find(p=>p[0]===period)[1])} · counts ${(B.cfg&&B.cfg.standardDays)||5} field days a week, today included</div></div>${rated.length?`<div class="row" style="gap:6px"><span class="tag g">✓ ${hit} of ${rated.length} at standard</span>${beh?`<span class="tag red">${beh} behind</span>`:''}</div>`:''}</div>`;
+  groups.forEach(g=>{const lv=g.l,ld=isLeaderL(lv);
+    h+=`<div style="margin-top:16px"><div class="row between"><div class="lbl">${LVL_EMO[lv]||'❔'} ${esc(lv||'No title yet')} · ${g.rows.length}</div><span class="sub">${lv==='Owner'?'No standard':(ld?L.lead:L.rep)+'/day'}</span></div>`+
+    g.rows.map(x=>`<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="row between" style="gap:8px"><span style="min-width:0"><b>${esc(x.u.name)}</b> <span class="sub">${esc(TN(x.u.team).trim())}</span></span><span class="row" style="gap:6px;flex:none"><b style="font-family:var(--disp);font-size:18px">${x.a}${x.target?`<span class="sub" style="font-family:var(--body);font-size:13px"> / ${x.target}</span>`:''}</b>${chip(x)}</span></div>${x.target?bar(x):''}</div>`).join('')+`</div>`});
+  if(groups.some(g=>!g.l))h+=`<div class="sub" style="margin-top:12px">${B.me.role==='owner'?'Give people with no title a level in People so they get the right standard.':'People with no title yet count as reps.'}</div>`;
+  if(B.me.role==='owner'&&!B.me.elevated)h+=`<div class="two" style="margin-top:14px"><div><label>Leader standard (apps/day)</label><input id="s_sl" type="number" step="0.5" min="0" max="20" value="${L.lead}"></div><div><label>Rep standard (apps/day)</label><input id="s_sr" type="number" step="0.5" min="0" max="20" value="${L.rep}"></div></div><button class="btn ghost" style="margin-top:10px" data-act="stdsave">Save standards</button>`;
+  return h+'</div>'}
 function vTeamCx(){
   const os=rowsO(),teams=teamsOf().filter(t=>t!=='Admin');
   let h=`<h1>Team</h1><div class="sub">${tf==='all'?'The whole office':esc(TN(tf).trim())}</div>${perSeg()}<div class="seg"><button data-act="tf" data-v="all" class="${tf==='all'?'on':''}">Everyone</button>`+teams.map(t=>`<button data-act="tf" data-v="${esc(t)}" class="${tf===t?'on':''}">${esc(TN(t))}</button>`).join('')+'</div>';
   if(tf==='all'){
     h+=`<div style="margin-top:14px">${mvpCard(os,null)}</div>`;
+    h+=stdBoard(os,null);
     h+=`<h2>Team status</h2><div class="grid gA">`+teams.map(t=>`<div class="card"><div class="row between"><b>${esc(TN(t))}</b><span class="tag red">${prod(os.filter(o=>inT(o,t))).apps} apps</span></div>${statusChip(t)}</div>`).join('')+'</div>';
     h+=`<h2>Office production by day</h2>`+officeWeekChart(B.orders,'Office production');
     const vals=teams.map(t=>prod(os.filter(o=>inT(o,t))).apps),mx=Math.max(80,Math.ceil(Math.max(0,...vals)/10)*10);
     h+=`<h2>Team production</h2><div class="card"><div class="sub">${esc(rangeLabel()||'Selected period')} · apps per team</div>${svgBars({labels:teams.map(t=>TN(t).trim()),vals,yMax:mx,yStep:10,label:'Team production'})}</div>`;
   }else{
     const us=B.users.filter(u=>(u.team===tf||(u.show||[]).includes(tf))&&canTeam(u.team)&&u.role!=='admin'&&u.role!=='activations').sort(byRank),vals=us.map(u=>prod(os.filter(o=>o.name===u.name)).apps),mx=Math.max(40,Math.ceil(Math.max(0,...vals)/5)*5);
-    h+=`<div style="margin-top:14px">${mvpCard(os,tf)}</div>${statusChip(tf)}`;
+    h+=`<div style="margin-top:14px">${mvpCard(os,tf)}</div>${statusChip(tf)}`+stdBoard(os,tf);
     h+=`<h2>Production by person</h2><div class="card"><div class="sub">${esc(rangeLabel()||'Selected period')} · apps</div>${svgHLine({labels:us.map(u=>u.name),vals,xMax:mx,xStep:5,label:'Production by person'})}</div>`;
     if(B.me.role==='owner')h+=`<h2>Manage entries</h2><div class="card list">`+us.map(u=>`<div class="row between"><span>${esc(u.name)}</span><button class="btn ghost sm" data-act="entries" data-n="${esc(u.name)}" style="width:auto">Manage entries</button></div>`).join('')+'</div>';
   }
@@ -1054,6 +1083,7 @@ document.addEventListener('click',async e=>{
   else if(a==='gdsave'){const raw=$('#g_today').value.trim();try{const r=await api('/api/goal-day',{method:'PUT',body:{date:today(),goal:raw===''?null:+raw}});B.cfg.goalDates=r.goalDates;GEDIT=false;toast(raw===''?"Today's goal cleared":"Today's goal set to "+Math.round(+raw)+' ✓');render(true)}catch(e){toast(e.message)}}
   else if(a==='ridefill'){try{const r=await api('/api/rides/prefill',{method:'POST',body:{date:RDATE}});RD=null;toast(r.made.length?r.made.length+' car'+(r.made.length>1?'s':'')+' added'+(r.solo.length?' · without a car: '+r.solo.map(x=>x.name).join(', '):''):(r.solo.length?'No new cars. Without a car: '+r.solo.map(x=>x.name).join(', '):'Everyone on a territory is already in a car'));render(true)}catch(e){toast(e.message)}}
   else if(a==='ovmatch'){const sels=[...document.querySelectorAll('select[data-ov]')].filter(x=>x.value);if(!sels.length){toast('Pick at least one person');return}try{for(const x of sels)await api('/api/territories/ovalias',{method:'POST',body:{ov:x.dataset.ov,name:x.value}});TERR=null;toast('Matched ✓');render(true)}catch(e){toast(e.message)}}
+  else if(a==='stdsave'){try{const r=await api('/api/config',{method:'PUT',body:{stdLeader:$('#s_sl').value,stdRep:$('#s_sr').value}});B.cfg=r.cfg;window.CFG=Object.assign({},window.CFG,{stdLeader:r.cfg.stdLeader,stdRep:r.cfg.stdRep});toast('Standards saved ✓');render(true)}catch(e){toast(e.message)}}
   else if(a==='goalsave'){try{const r=await api('/api/config',{method:'PUT',body:{goalDay:+$('#s_gd').value||0,goalWeek:Math.max(0,Math.round(+$('#g_w').value||0)),goalMonth:+$('#s_gm').value||0}});B.cfg=r.cfg;window.CFG=Object.assign({},window.CFG,{goalDay:r.cfg.goalDay,goalWeek:r.cfg.goalWeek,goalMonth:r.cfg.goalMonth});toast('Goals saved ✓');render(true)}catch(e){toast(e.message)}}
   else if(a==='churnsave'){try{const r=await api('/api/config',{method:'PUT',body:{churnE:+$('#s_ce').value,churnG:+$('#s_cg').value}});B.cfg=r.cfg;window.CFG=Object.assign({},window.CFG,{churnE:r.cfg.churnE,churnG:r.cfg.churnG});toast('Churn tiers saved ✓');render(true)}catch(e){toast(e.message)}}
   else if(a==='tiersave'){const tiers=[...document.querySelectorAll('#tierlist [data-tr2]')].map(r=>({min:r.querySelector('[data-tmin]').value,amount:r.querySelector('[data-tamt]').value}));try{const r=await api('/api/config',{method:'PUT',body:{tiers}});B.cfg=r.cfg;window.CFG=Object.assign({},window.CFG,{tiers:r.cfg.tiers});toast('Tiers saved ✓');render(true)}catch(e){toast(e.message)}}
@@ -1107,6 +1137,7 @@ document.addEventListener('click',async e=>{
     const u=isNew?null:CODES.find(x=>x.name===n),isOwn=u&&u.role==='owner',teams=[...new Set(['Team'].concat(allTeams()))],ownerMe=B.me.role==='owner'&&!B.me.elevated;
     $('#sheet').innerHTML=`<div class="row between"><h2 style="margin:0">${isNew?'Add a person':esc(n)}</h2><button class="btn ghost sm" data-act="close">Close</button></div>
     ${isNew?'<label>Name</label><input id="u_n" autocomplete="off">':''}${isOwn?'':`<label>Position</label><select id="u_p">${pos.map(x=>`<option ${u&&u.title===x?'selected':''}>${esc(x)}</option>`).join('')}</select><div class="note" style="margin:10px 0 0">The position decides what they can do. ${ownerMe?'You can rename positions and change what each one can do in Settings.':''}</div>`}
+    <label>Title on the team tree</label><select id="u_lv"><option value="">Not set</option>${LEVELS.filter(l=>l!=='Owner'||isOwn).map(l=>`<option ${levelOf(u||{})===l&&(u&&u.level)?'selected':''}>${l}</option>`).join('')}</select><div class="sub">Ranks them on the Team tab. Leaders (Assistant Director, Junior Director, Team Lead Level 1) have a ${stdL().lead}/day standard, reps ${stdL().rep}/day.</div>
     ${ownerMe&&u&&!isOwn?`<label class="sub" style="display:flex;gap:10px;align-items:center;margin:14px 0 0"><input type="checkbox" id="u_sa" ${u.seeAll?'checked':''} style="width:22px;height:22px;min-height:0;flex:none"> Can see everyone's metrics (all teams)</label>`:''}
     ${isNew?'':`<label>Email</label><input id="u_em" type="email" autocomplete="off" value="${esc((u&&u.email)||'')}" placeholder="name@example.com">`}
     <label>Emoji for this person (shows next to their name)</label><input id="u_e" maxlength="8" value="${esc((u&&u.emoji)||'')}" placeholder="Any emoji, like Ⓜ️">
@@ -1117,8 +1148,8 @@ document.addEventListener('click',async e=>{
     const team=()=>$('#u_t').value==='__new'?$('#u_nt').value.trim():$('#u_t').value;
     $('#u_save').onclick=async()=>{try{
       if($('#u_t').value==='__new'&&$('#u_ne')&&$('#u_ne').value.trim()&&team()){const te=Object.assign({},TEAM_EMOJI);te[team()]=$('#u_ne').value.trim();const r0=await api('/api/config',{method:'PUT',body:{teamEmoji:te}});B.cfg=r0.cfg;TEAM_EMOJI=Object.assign({},r0.cfg.teamEmoji||{})}
-      const body={name:n,team:team(),emoji:$('#u_e').value};if($('#u_em'))body.email=$('#u_em').value;if($('#u_sa'))body.seeAll=$('#u_sa').checked;if($('#u_p'))body.position=$('#u_p').value;
-      if(isNew){const nm=$('#u_n').value.trim();const r=await api('/api/users',{method:'POST',body:{name:nm,position:$('#u_p').value,team:team(),emoji:$('#u_e').value}});closeModal();toast(nm+' added. Their code: '+r.code)}else{await api('/api/users',{method:'PUT',body});closeModal();toast('Saved ✓')}CODES=null;await refresh();render(true)}catch(er){toast(er.message)}};
+      const body={name:n,team:team(),emoji:$('#u_e').value};if($('#u_em'))body.email=$('#u_em').value;if($('#u_sa'))body.seeAll=$('#u_sa').checked;if($('#u_p'))body.position=$('#u_p').value;body.level=$('#u_lv').value;
+      if(isNew){const nm=$('#u_n').value.trim();const r=await api('/api/users',{method:'POST',body:{name:nm,position:$('#u_p').value,team:team(),emoji:$('#u_e').value,level:$('#u_lv').value}});closeModal();toast(nm+' added. Their code: '+r.code)}else{await api('/api/users',{method:'PUT',body});closeModal();toast('Saved ✓')}CODES=null;await refresh();render(true)}catch(er){toast(er.message)}};
     if($('#u_del'))$('#u_del').onclick=async()=>{if(confirm('Remove '+n+'? Their code stops working. Their past numbers stay.')){try{await api('/api/users?name='+encodeURIComponent(n),{method:'DELETE'});closeModal();toast('Removed');CODES=null;await refresh();render(true)}catch(er){toast(er.message)}}}}
   else if(a==='saveprices'){const b={};document.querySelectorAll('[data-price]').forEach(i=>b[i.dataset.price]=+i.value||0);const r=await api('/api/prices',{method:'PUT',body:b});B.prices=r.prices;toast('Prices saved ✓')}
   else if(a==='clearday'){const n=$('#cl_n').value,d=$('#cl_d').value;if(confirm('Delete all of '+n+"'s orders and numbers for "+d+'? This cannot be undone.')){const r=await api('/api/day?name='+encodeURIComponent(n)+'&date='+d,{method:'DELETE'});LDEL.size;OLIST=null;await refresh();toast('Cleared '+r.orders+' order(s) and the numbers');render(true)}}

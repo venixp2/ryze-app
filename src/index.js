@@ -140,7 +140,7 @@ const manifestFor = cfg => JSON.stringify({ name: cfg.appName, short_name: cfg.a
 // ---- push alerts (no message content in the push; the service worker fetches the latest production) ----
 const PUBLIC_VAPID = "BEgl-Chx0TaaEZkuw5JML5GxGW3PrZi25yQl-JsDaI24JRUIJ6MNzhg76TuAeY1DCmvnmFLWEcntJ9e9_rnXwGc";
 const b64u = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const swFor = cfg => `self.addEventListener('push',e=>e.waitUntil((async()=>{let body='New update';try{const d=await (await fetch('/api/push/last',{cache:'no-store'})).json();if(d&&d.body)body=d.body;}catch(_){}await self.registration.showNotification(${JSON.stringify(cfg.appName)},{body,icon:'/icon-180-v5.png',tag:'app-alert',renotify:true,data:{url:'/'}});})()));self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.openWindow('/'));});`;
+const swFor = cfg => `self.addEventListener('push',e=>e.waitUntil((async()=>{let body='New update';try{const sub=await self.registration.pushManager.getSubscription();const d=await (await fetch('/api/push/last',{cache:'no-store',method:sub?'POST':'GET',body:sub?sub.endpoint:undefined})).json();if(d&&d.body)body=d.body;}catch(_){}await self.registration.showNotification(${JSON.stringify(cfg.appName)},{body,icon:'/icon-180-v5.png',tag:'app-alert',renotify:true,data:{url:'/'}});})()));self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.openWindow('/'));});`;
 async function vapidJwt(aud, env) {
   const k = JSON.parse(env.VAPID_JWK);
   const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", d: k.d, x: k.x, y: k.y, ext: true }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
@@ -151,6 +151,17 @@ async function vapidJwt(aud, env) {
   return h + "." + p + "." + b64u(sig);
 }
 const PUSH_HOST = /^(fcm\.googleapis\.com|[a-z0-9-]+\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com)$/;
+const sha1 = async t => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-1", new TextEncoder().encode(t)))).map(x => x.toString(16).padStart(2, "0")).join("");
+// a push only these people's phones can read: the text is kept per phone, not in the shared push_last
+async function sendPushPrivate(env, text, names) {
+  const subs = ((await env.XE_DATA.get("push_subs", "json")) || []).filter(x => x.name && names.includes(x.name)), body = String(text).slice(0, 160);
+  await Promise.allSettled(subs.map(async s => {
+    await env.XE_DATA.put("pl:" + await sha1(s.endpoint), JSON.stringify({ body, ts: Date.now() }), { expirationTtl: 3600 });
+    const jwt = await vapidJwt(new URL(s.endpoint).origin, env);
+    await fetch(s.endpoint, { method: "POST", headers: { TTL: "900", Urgency: "high", Authorization: "vapid t=" + jwt + ", k=" + PUBLIC_VAPID } });
+  }));
+  return subs.length;
+}
 async function sendPushAll(env, text, names) {
   await env.XE_DATA.put("push_last", JSON.stringify({ body: String(text).slice(0, 140), ts: Date.now() }));
   const subs = ((await env.XE_DATA.get("push_subs", "json")) || []).slice(0, 200).filter(x => !names || names.includes(x.name));
@@ -412,7 +423,17 @@ export default {
     }
     if (p === "/manifest.webmanifest") return new Response(manifestFor(await getCfg(env)), { headers: { "content-type": "application/manifest+json" } });
     if (p === "/sw.js") return new Response(swFor(await getCfg(env)), { headers: { "content-type": "application/javascript", "cache-control": "no-cache" } });
-    if (p === "/api/push/last") return J((await env.XE_DATA.get("push_last", "json")) || { body: "New update in CORTEX" });
+    if (p === "/alarm.ics" && m === "GET") {
+      const q = k => String(u.searchParams.get(k) || "").replace(/[\r\n]+/g, " ").slice(0, 160), d = q("d"), t = q("t");
+      if (!/^\d{4}-\d\d-\d\d$/.test(d) || !/^\d\d:\d\d$/.test(t)) return new Response("Bad date or time", { status: 400 });
+      const e = v => v.replace(/([\\;,])/g, "\\$1"), st = d.replace(/-/g, "") + "T" + t.replace(":", "") + "00", end = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), +t.slice(0, 2), +t.slice(3, 5) + 30)), pz = n => String(n).padStart(2, "0"), en = end.getUTCFullYear() + pz(end.getUTCMonth() + 1) + pz(end.getUTCDate()) + "T" + pz(end.getUTCHours()) + pz(end.getUTCMinutes()) + "00", now = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+      const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//RYZE//Route plan//EN", "METHOD:PUBLISH", "BEGIN:VEVENT", "UID:" + rid() + "@ryze", "DTSTAMP:" + now, "DTSTART:" + st, "DTEND:" + en, "SUMMARY:" + e(q("s") || "Stop"), q("a") ? "LOCATION:" + e(q("a")) : "", q("n") ? "DESCRIPTION:" + e(q("n")) : "", "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + e(q("s") || "Stop"), "TRIGGER:-PT15M", "END:VALARM", "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + e(q("s") || "Stop"), "TRIGGER:PT0M", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].filter(Boolean).join("\r\n");
+      return new Response(ics, { headers: { "content-type": "text/calendar;charset=utf-8", "content-disposition": "inline; filename=\"ryze-stop.ics\"", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    }
+    if (p === "/api/push/last") {
+      if (m === "POST") { const ep = (await req.text()).slice(0, 600); if (ep.startsWith("https://")) { const own = await env.XE_DATA.get("pl:" + await sha1(ep), "json"); if (own && Date.now() - own.ts < 15 * 60000) return J(own); } }
+      return J((await env.XE_DATA.get("push_last", "json")) || { body: "New update in CORTEX" });
+    }
     if (p === "/api/cron" && m === "POST") {
       if (!env.CRON_KEY || req.headers.get("x-cron-key") !== env.CRON_KEY) return J({ error: "no" }, 403);
       const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map(x => [x.type, x.value]));
@@ -421,6 +442,14 @@ export default {
         await env.XE_DATA.put("cronsent:eod:" + today, "1", { expirationTtl: 172800 });
         await sendPushAll(env, "⏰ 8:30: submit your metrics. Production is uploaded, check the board."); sent.push("eod");
       }
+      try { const ak = "rpa:" + today, ai = await env.XE_DATA.get(ak, "json");
+        if (ai) { let ch = false; const per = {}; const NM = { appt: "📅 Appointment", cb: "🔁 Comeback", fu: "📞 Follow up" }, hm = t => { const [h, mi] = t.split(":").map(Number); return (h % 12 || 12) + ":" + String(mi).padStart(2, "0") + (h < 12 ? " AM" : " PM"); };
+          for (const [k, x] of Object.entries(ai.s)) { const [h, mi] = x.t.split(":").map(Number), at = h * 60 + mi;
+            for (const [lead, win] of [[15, 15], [0, 10]]) { const sk = k + "|" + x.t + "|" + lead; if (ai.sent[sk] || nowMin < at - lead || nowMin >= at - lead + win || (lead && nowMin >= at)) continue;
+              ai.sent[sk] = 1; ch = true; (per[x.n] = per[x.n] || []).push((NM[x.ty] || "📍 Stop") + (lead ? " in " + (at - nowMin) + " min: " : " now: ") + x.l + " · " + hm(x.t) + (x.a ? " · " + x.a : "")); sent.push("rp:" + lead); } }
+          // one push per person per minute, so two reminders at once don't overwrite each other
+          for (const [n, msgs] of Object.entries(per)) await sendPushPrivate(env, msgs.length > 1 ? msgs.map(x => x.replace(/ · [^·]*$/, "")).join(" | ") : msgs[0], [n]);
+          if (ch) await env.XE_DATA.put(ak, JSON.stringify(ai), { expirationTtl: 3 * 86400 }); } } catch (e) {}
       try { await rebuildStd(env); } catch (e) {}
       try { const th = await checkTerritories(env); if (th.length) sent.push("terr:" + th.join(",")); } catch (e) {}
       return J({ ok: true, sent });
@@ -741,6 +770,10 @@ export default {
         }
         const path = (Array.isArray(b.path) ? b.path : []).slice(0, 400).map(x => Array.isArray(x) ? ll(x[0], x[1]) : null).filter(Boolean);
         const rec = { name, date: b.date, stops, path, by: me.name, ts: Date.now() };
+        try { const ak = "rpa:" + b.date, ai = (await env.XE_DATA.get(ak, "json")) || { s: {}, sent: {} };
+          Object.keys(ai.s).forEach(k => { if (k.startsWith(name + "|")) delete ai.s[k]; });
+          stops.filter(x => x.time && !x.done).forEach(x => { ai.s[name + "|" + x.id] = { n: name, t: x.time, ty: x.type, l: (x.biz || x.addr).slice(0, 60), a: x.biz ? x.addr.slice(0, 60) : "" }; });
+          await env.XE_DATA.put(ak, JSON.stringify(ai), { expirationTtl: 3 * 86400 }); } catch (e) {}
         if (!stops.length && !path.length) await env.XE_DATA.delete("rp:" + b.date + ":" + name);
         else await env.XE_DATA.put("rp:" + b.date + ":" + name, JSON.stringify(rec), { metadata: { name, date: b.date, n: stops.length } });
         return J({ ok: true, rec, miss });

@@ -510,6 +510,13 @@ export default {
       ms.filter(r => r.team !== me.team).forEach(r => { const k = r.team + "|" + r.date, a = oth[k] || (oth[k] = { name: "(" + r.team + ")", team: r.team, date: r.date, talkTo: 0, existing: 0, realTalk: 0, pres: 0, closes: 0, cc: 0, sales: 0, apps: 0 }); ["talkTo", "existing", "realTalk", "pres", "closes", "cc", "sales", "apps"].forEach(f => a[f] += r[f] || 0); });
       return J({ me, users: us, metrics: mine.concat(Object.values(oth)), orders: os, prices, revenue: rev, products: PRODS, cfg, std: await stdBoard(env, me) });
     }
+    // Morning meeting: one past day's funnel numbers for every team, so the meeting screen is the same for everyone
+    if (p === "/api/meeting" && m === "GET") {
+      const d = u.searchParams.get("date");
+      if (!isDate(d) || d >= etToday()) return J({ error: "Pick a past day" }, 400);
+      const ms = (await listMeta(env, "m:" + d + ":")).map(k => k.metadata).filter(Boolean).map(r => ({ name: r.name, team: r.team, date: r.date, realTalk: r.realTalk || 0, pres: r.pres || 0, closes: r.closes || 0 }));
+      return J({ date: d, metrics: ms });
+    }
     if (p === "/api/metrics" && m === "PUT") {
       const b = await req.json().catch(() => ({}));
       if (!isDate(b.date)) return J({ error: "Bad date" }, 400);

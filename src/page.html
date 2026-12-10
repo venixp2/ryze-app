@@ -40,6 +40,15 @@ nav button.on span{border-bottom:2px solid var(--red)}
 h1,h2,h3{font-family:var(--disp);letter-spacing:.04em;text-transform:uppercase;margin:0}
 h1{font-size:clamp(26px,4vw,40px)}h2{font-size:20px;margin:22px 0 10px}
 .sub{color:var(--mu);font-size:14px;margin-top:4px}
+.rmap{height:clamp(320px,58vh,560px);border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--card2);z-index:0;position:relative}
+.rmap.drawing{outline:3px solid var(--red);outline-offset:-3px}.rmap .leaflet-container{background:var(--card2);font-family:var(--body)}
+.rpin{display:grid;place-items:center;width:34px;height:34px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.45);font-weight:800;font-size:13px;color:#fff}
+.rpin>span{transform:rotate(45deg)}.rpin.appt{background:var(--red)}.rpin.cb{background:#f5b83d;color:#1a1200}.rpin.fu{background:var(--ok);color:#062014}.rpin.oth{opacity:.7;width:26px;height:26px;font-size:11px}.rpin.done{filter:grayscale(1);opacity:.55}
+.rstop{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 10px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}@media(min-width:900px){.rstop{grid-template-columns:auto minmax(0,1fr) auto}.rstop .racts{grid-column:auto;justify-content:flex-end;max-width:330px}}.rstop:first-child{border-top:0}
+.rstop .num{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px}.rstop .num.appt{background:var(--red);color:#fff}.rstop .num.cb{background:#f5b83d;color:#1a1200}.rstop .num.fu{background:var(--ok);color:#062014}
+.rstop.done b{text-decoration:line-through;opacity:.6}.racts{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-start;grid-column:2}.racts button{min-height:38px;min-width:36px;padding:6px 7px;border-radius:9px;background:var(--card2);border:1px solid var(--line);color:var(--tx);font-size:14px}
+.rtools{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.rtools .btn{width:auto;min-height:42px;padding:9px 13px;font-size:14px;border-radius:10px}.rtools .btn.on{background:var(--red);border-color:var(--red);color:#fff}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--tx);border:1px solid var(--line)}.leaflet-popup-content{margin:10px 12px;font-size:14px;line-height:1.35}.leaflet-container a.leaflet-popup-close-button{color:var(--mu)}
 .seg{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
 .seg button{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:9px 16px;min-height:42px;font-weight:600;font-size:14px;color:var(--mu)}
 .seg button.on{background:var(--red);border-color:var(--red);color:#fff}
@@ -762,10 +771,69 @@ function vRides(){
   const ed=!!B.me.jd,ppl=B.users.filter(u=>u.role!=='admin'&&u.role!=='activations'),inCar=new Set(RD.flatMap(r=>r.members));
   let h=`<h1>Car rides</h1><div class="sub">${ed?'Pick who rides together (2 to 4) and the route leader.':'Who is riding together today. The CEO, ASMs and junior directors set this.'}</div><label>Day</label><input type="date" id="rd_d" value="${RDATE}">`;
   if(ed)h+=`<button class="btn ghost" style="margin-top:12px" data-act="ridefill">🗺️ Fill cars from Ownerville territories</button><div class="sub" style="margin-top:6px">Puts the reps on each territory in a car together. People already in a car stay put. You can still swap anyone after.</div>`;
-  h+=`<h2>${fmtD(RDATE)}</h2><div class="grid gA">`+(RD.length?RD.map((r,i)=>`<div class="card team"><div class="row between"><span><b style="font-family:var(--disp);font-size:18px">🚗 Car ${i+1}</b>${r.terr?` <span class="tag" style="margin-left:6px">📍 ${esc(r.terr)}</span>`:''}</span>${ed?`<button class="btn ghost sm" data-act="delride" data-id="${r.id}">Delete</button>`:''}</div><div style="margin-top:8px">${[r.leader].concat(r.members.filter(n=>n!==r.leader)).map(n=>`<div class="row" style="margin:6px 0">${n===r.leader?'<span class="tag red">⭐ Route leader</span>':'<span class="tag">Rider</span>'}<b>${esc(n)}</b>${ed&&n!==r.leader?`<button class="btn ghost sm" style="margin-left:auto" data-act="mkleader" data-id="${r.id}" data-n="${esc(n)}">Make leader</button>`:''}</div>`).join('')}</div></div>`).join(''):'<div class="card empty">No cars set up for this day yet.</div>')+'</div>';
+  h+=`<h2>${fmtD(RDATE)}</h2><div class="grid gA">`+(RD.length?RD.map((r,i)=>`<div class="card team"><div class="row between"><span><b style="font-family:var(--disp);font-size:18px">🚗 Car ${i+1}</b>${r.terr?` <span class="tag" style="margin-left:6px">📍 ${esc(r.terr)}</span>`:''}</span>${ed?`<button class="btn ghost sm" data-act="delride" data-id="${r.id}">Delete</button>`:''}</div><div style="margin-top:8px">${[r.leader].concat(r.members.filter(n=>n!==r.leader)).map(n=>`<div class="row" style="margin:6px 0">${n===r.leader?'<span class="tag red">⭐ Route leader</span>':'<span class="tag">Rider</span>'}<b>${esc(n)}</b>${rpCount(n)}${ed&&n!==r.leader?`<button class="btn ghost sm" style="margin-left:auto" data-act="mkleader" data-id="${r.id}" data-n="${esc(n)}">Make leader</button>`:''}</div>`).join('')}</div></div>`).join(''):'<div class="card empty">No cars set up for this day yet.</div>')+'</div>';
+  if(!STAFF())h+=vRoute();
   if(ed){h+=`<h2>Add a car</h2><div class="card"><div class="sub">Tap 2 to 4 people, then pick the route leader.</div><div class="seg" id="rd_pick">${ppl.filter(u=>!inCar.has(u.name)).map(u=>`<button data-act="rdpick" data-n="${esc(u.name)}" class="${RSEL.includes(u.name)?'on':''}">${esc(u.name)}</button>`).join('')||'<span class="sub">Everyone is in a car.</span>'}</div>
     <label>Route leader</label><select id="rd_l"><option value="">Choose…</option>${RSEL.map(n=>`<option ${RLEAD===n?'selected':''}>${esc(n)}</option>`).join('')}</select><div class="sub" style="margin-top:8px">${RSEL.length} selected${RSEL.length>=4?' (max 4)':''}</div><button class="btn" style="margin-top:12px" data-act="saveride">Save car</button></div>`}
   return h}
+// ---- Route plan (Car rides tab): appointments, comebacks and follow-ups pinned on a map, plus a drawn route
+const RPT={appt:['📅','Appointment','Appointments'],cb:['🔁','Comeback','Comebacks'],fu:['📞','Follow up','Follow ups']};
+let RPD={},RP=null,RPWHO='',RPV='car',RPTYPE='appt',RPEDIT='',PLACE='',DRAW=false,RPFIT=true,MAP=null,MAPEL=null,MLAY=null,LFT=null,RPSAVE=null;
+const rpLead=()=>!!(B.me.jd||B.me.role==='owner'||B.me.role==='manager');
+const rpAll=()=>rpLead()||!!B.me.seeAll;
+const rpWho=()=>RPWHO||B.me.name;
+const rpOf=n=>(RP||[]).find(r=>r.name===n)||{name:n,date:RDATE,stops:[],path:[]};
+const rpMine=()=>rpWho()===B.me.name||rpLead();
+const tmUrl=()=>(window.CFG&&CFG.telemapperUrl)||'https://v2.ownerville.com';
+function rpCount(n){if(!RP)return '';const p=RP.find(r=>r.name===n);return p&&p.stops.length?` <span class="tag" style="margin-left:4px">📍 ${p.stops.length}</span>`:''}
+async function loadRP(){try{RP=await api('/api/routes?date='+RDATE)}catch(e){RP=[]}RPFIT=true;render(true)}
+function rpCarOf(n){return (RD||[]).find(r=>r.members.includes(n))}
+function rpShown(){const w=rpWho();if(RPV==='mine')return [w];if(RPV==='all'&&rpAll())return (RP||[]).map(r=>r.name).concat(w).filter((x,i,a)=>a.indexOf(x)===i);const c=rpCarOf(w);return c?c.members:[w]}
+function rpDir(stops){const s=stops.filter(x=>!x.done).map(x=>x.addr||x.found||(x.lat+','+x.lng));if(!s.length)return '';const d=s[s.length-1],w=s.slice(0,-1).slice(0,9);return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(d)+(w.length?'&waypoints='+encodeURIComponent(w.join('|')):'')}
+function vRoute(){
+  if(!RP){loadRP();return '<h2>🗺️ Route plan</h2><div class="card empty">Loading route plans…</div>'}
+  const w=rpWho(),pl=rpOf(w),ed=rpMine(),me=w===B.me.name,ppl=B.users.filter(u=>u.role!=='admin'&&u.role!=='activations');
+  const st=pl.stops,cnt=k=>st.filter(x=>x.type===k).length,ed1=RPEDIT&&st.find(x=>x.id===RPEDIT);
+  let h=`<h2>🗺️ Route plan</h2><div class="sub">${me?'List your appointments, comebacks and follow-ups for '+fmtD(RDATE)+'. Each address drops a pin on the map. Then draw your route or connect your stops.':'Planning '+esc(w)+"'s route for "+fmtD(RDATE)+'.'}</div>`;
+  if(rpLead())h+=`<label>Planning for</label><select id="rp_who">${ppl.map(u=>`<option ${u.name===w?'selected':''}>${esc(u.name)}</option>`).join('')}</select>`;
+  h+=`<div class="mini" style="grid-template-columns:repeat(3,1fr)">${Object.keys(RPT).map(k=>`<div><b>${cnt(k)}</b><span>${RPT[k][0]} ${RPT[k][2]}</span></div>`).join('')}</div>`;
+  h+=`<div class="seg" style="margin:12px 0 0">${[['mine',me?'My pins':esc(w.split(' ')[0])+"'s pins"],['car','🚗 Whole car']].concat(rpAll()?[['all','Everyone']]:[]).map(([k,l])=>`<button data-act="rpv" data-v="${k}" class="${RPV===k?'on':''}">${l}</button>`).join('')}</div>`;
+  h+=`<div class="rtools">${ed?`<button class="btn ghost ${DRAW?'on':''}" data-act="rpdraw">✏️ ${DRAW?'Done drawing':'Draw route'}</button>${pl.path.length?'<button class="btn ghost" data-act="rpundo">↩ Undo</button><button class="btn ghost" data-act="rpclr">🧹 Clear line</button>':''}${st.filter(x=>x.lat).length>1?'<button class="btn ghost" data-act="rpjoin">🔗 Connect stops</button>':''}`:''}${rpDir(st)?`<a class="btn ghost" href="${esc(rpDir(st))}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">🧭 Directions</a>`:''}<a class="btn ghost" href="${esc(tmUrl())}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">📍 Open TeleMapper</a><button class="btn ghost" data-act="rpref" title="Refresh">↻</button></div>`;
+  if(DRAW)h+=`<div class="sub" style="margin:0 0 8px">Tap the map to add points to your route line. Tap <b>Done drawing</b> when finished. It saves by itself.</div>`;
+  if(PLACE){const x=st.find(y=>y.id===PLACE);h+=`<div class="sub" style="margin:0 0 8px">📍 Tap the map where <b>${esc(x?(x.biz||x.addr):'this stop')}</b> is. <button class="btn ghost sm" data-act="rpplace" data-id="">Cancel</button></div>`}
+  h+=`<div id="rmap_slot"></div><div class="sub" style="margin-top:6px">${RPT.appt[0]} blue = appointment · ${RPT.cb[0]} gold = comeback · ${RPT.fu[0]} green = follow up.${ed?' Drag a pin to fix its spot.':''}</div>`;
+  h+=`<div class="card" style="margin-top:14px">`+(st.length?st.map((x,i)=>`<div class="rstop ${x.done?'done':''}"><span class="num ${x.type}">${i+1}</span><div style="min-width:0"><div><span class="tag">${RPT[x.type][0]} ${RPT[x.type][1]}</span>${x.time?` <span class="tag">⏰ ${fmtT(x.time)}</span>`:''}</div><b style="display:block;margin-top:5px">${esc(x.biz||x.addr)}</b>${x.addr&&x.biz?`<div class="sub" style="overflow-wrap:anywhere">${esc(x.addr)}</div>`:''}${x.note?`<div class="sub" style="overflow-wrap:anywhere">📝 ${esc(x.note)}</div>`:''}${x.lat?'':`<div class="sub" style="color:#f5b83d">No pin yet. ${ed?'Tap 📍 to place it on the map.':''}</div>`}</div><div class="racts">${x.lat?`<button data-act="rpgo" data-id="${x.id}" title="Show on map">🔎</button>`:''}${ed?`<button data-act="rpplace" data-id="${x.id}" title="Place on map">📍</button><button data-act="rpdone" data-id="${x.id}" title="Done">${x.done?'↺':'✓'}</button>${i?`<button data-act="rpmv" data-id="${x.id}" data-v="-1" title="Move up">↑</button>`:''}${i<st.length-1?`<button data-act="rpmv" data-id="${x.id}" data-v="1" title="Move down">↓</button>`:''}<button data-act="rpedit" data-id="${x.id}" title="Edit">✎</button><button data-act="rpdel" data-id="${x.id}" title="Delete">🗑</button>`:''}</div></div>`).join(''):`<div class="empty">${me?'No stops yet. Add your first one below.':'No stops planned yet.'}</div>`)+`</div>`;
+  if(ed){const f0=ed1||{type:RPTYPE},dk=RPEDIT||'new',f=RPD.k===dk?{...f0,biz:RPD.b,addr:RPD.a,time:RPD.t,note:RPD.n}:f0;h+=`<h2>${ed1?'Edit stop':'Add a stop'}</h2><div class="card"><div class="seg" style="margin-top:0">${Object.keys(RPT).map(k=>`<button data-act="rptype" data-v="${k}" class="${f.type===k?'on':''}">${RPT[k][0]} ${RPT[k][1]}</button>`).join('')}</div>
+    <label>Business name</label><input id="rp_b" maxlength="80" value="${esc(f.biz||'')}" placeholder="e.g. Joe's Coney Island">
+    <label>Address</label><input id="rp_a" maxlength="160" value="${esc(f.addr||'')}" placeholder="Street, city, state (e.g. 22000 Michigan Ave, Dearborn, MI)" autocomplete="street-address">
+    <div class="two"><div><label>Time (optional)</label><input type="time" id="rp_t" value="${esc(f.time||'')}"></div><div></div></div>
+    <label>Notes</label><textarea id="rp_n" maxlength="300" placeholder="Who to ask for, what they said, what to bring">${esc(f.note||'')}</textarea>
+    <button class="btn" style="margin-top:12px" data-act="rpsave">${ed1?'Save changes':'Add stop'}</button>${ed1?'<button class="btn ghost" style="margin-top:8px" data-act="rpedit" data-id="">Cancel</button>':''}</div>`}
+  return h}
+async function rpPut(name,quiet){const pl=rpOf(name);try{const r=await api('/api/routes',{method:'PUT',body:{date:RDATE,name,stops:pl.stops,path:pl.path}});RP=(RP||[]).filter(x=>x.name!==name);if(r.rec.stops.length||r.rec.path.length)RP.push(r.rec);if(r.miss&&r.miss.length)toast("Couldn't find "+r.miss.join(', ')+'. Add the city and state, or tap 📍 to place it.');else if(!quiet)toast('Saved ✓');return r}catch(e){toast(e.message)}}
+function rpEnsure(name){let pl=(RP||[]).find(r=>r.name===name);if(!pl){pl={name,date:RDATE,stops:[],path:[]};RP=(RP||[]).concat(pl)}return pl}
+function rpPathSave(){clearTimeout(RPSAVE);RPSAVE=setTimeout(()=>rpPut(rpWho(),true),900)}
+function loadLeaflet(){if(window.L)return Promise.resolve();if(LFT)return LFT;LFT=new Promise((res,rej)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';document.head.appendChild(c);const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';sc.onload=res;sc.onerror=()=>{LFT=null;rej(new Error('map'))};document.head.appendChild(sc)});return LFT}
+async function mountMap(){const slot=$('#rmap_slot');if(!slot)return;if(!MAPEL){MAPEL=document.createElement('div');MAPEL.className='rmap'}slot.appendChild(MAPEL);MAPEL.classList.toggle('drawing',DRAW||!!PLACE);
+  try{await loadLeaflet()}catch(e){MAPEL.innerHTML='<div class="empty" style="padding:30px">The map could not load. Check your connection and reopen this tab.</div>';return}
+  if(!MAP){MAP=L.map(MAPEL,{zoomControl:true,tap:true}).setView([42.32,-83.18],11);
+    const st=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}),sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'});
+    st.addTo(MAP);L.control.layers({'Streets':st,'Satellite':sat},null,{position:'topright'}).addTo(MAP);MLAY=L.layerGroup().addTo(MAP);
+    MAP.on('click',ev=>{const w=rpWho();if(!rpMine())return;const ll=[+ev.latlng.lat.toFixed(6),+ev.latlng.lng.toFixed(6)];
+      if(PLACE){const pl=rpEnsure(w),x=pl.stops.find(y=>y.id===PLACE);PLACE='';if(x){x.lat=ll[0];x.lng=ll[1];x.found='Placed on map';rpPut(w)}render(true);return}
+      if(DRAW){rpEnsure(w).path.push(ll);drawMap();rpPathSave()}})}
+  setTimeout(()=>{MAP.invalidateSize();drawMap()},30)}
+function drawMap(){if(!MAP||!MLAY)return;MLAY.clearLayers();const w=rpWho(),names=rpShown(),pts=[];
+  names.forEach(n=>{const pl=rpOf(n),mine=n===w,ed=mine&&rpMine();
+    if(pl.path.length>1)L.polyline(pl.path,{color:mine?getComputedStyle(document.documentElement).getPropertyValue('--red').trim()||'#2f7bff':'#a3b1c9',weight:mine?5:3,opacity:mine?.9:.6,dashArray:mine?null:'6 8'}).addTo(MLAY);
+    if(mine&&DRAW)pl.path.forEach(p=>L.circleMarker(p,{radius:4,color:'#fff',weight:2,fillOpacity:1}).addTo(MLAY));
+    pl.path.forEach(p=>pts.push(p));
+    pl.stops.forEach((x,i)=>{if(!x.lat)return;pts.push([x.lat,x.lng]);
+      const ic=L.divIcon({className:'',html:`<div class="rpin ${x.type} ${mine?'':'oth'} ${x.done?'done':''}"><span>${mine?i+1:esc((n[0]||'').toUpperCase())}</span></div>`,iconSize:mine?[34,34]:[26,26],iconAnchor:mine?[17,34]:[13,26],popupAnchor:[0,-30]});
+      const mk=L.marker([x.lat,x.lng],{icon:ic,draggable:ed&&!DRAW}).addTo(MLAY);
+      mk.bindPopup(`<div style="font-weight:700">${RPT[x.type][0]} ${esc(x.biz||RPT[x.type][1])}</div>${x.time?'<div>⏰ '+fmtT(x.time)+'</div>':''}${x.addr?'<div style="color:var(--mu)">'+esc(x.addr)+'</div>':''}${x.note?'<div>📝 '+esc(x.note)+'</div>':''}${mine?'':'<div style="color:var(--mu)">'+esc(n)+"'s stop</div>"}<a href="https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lng}" target="_blank" rel="noopener">🧭 Directions</a>`);
+      if(ed)mk.on('dragend',()=>{const c=mk.getLatLng();x.lat=+c.lat.toFixed(6);x.lng=+c.lng.toFixed(6);x.found='Placed on map';rpPut(w,true).then(()=>toast('Pin moved ✓'))})})});
+  if(RPFIT&&pts.length){RPFIT=false;MAP.fitBounds(L.latLngBounds(pts).pad(.2),{maxZoom:15})}}
 // ---- Attendance
 const AST=[['Present','✅','#36d399'],['Late','⏰','#f5b83d'],['Absent','❌','var(--red2)'],['Excused','🟦','#5aa2ff'],['Off','⚪','#8a8a93']];
 let ATT=null,AD=today();
@@ -926,6 +994,7 @@ function render(force){
   if(tab==='log')bindLog();
   if(tab==='prod')eodLoad();
   if(tab==='orders')loadPhotos();
+  if(tab==='rides')mountMap();
 }
 const PHC={};
 async function loadPhotos(){for(const el of [...document.querySelectorAll('.phwrap')].slice(0,30)){const id=el.dataset.ph;if(!PHC[id]){try{PHC[id]=(await api('/api/photo/'+id+'?date='+el.dataset.date)).data}catch(e){PHC[id]='x'}}
@@ -1001,6 +1070,24 @@ document.addEventListener('click',async e=>{
   else if(a==='cancelnet'){NEDIT=null;render(true)}
   else if(a==='savenet'){const e0=NEDIT?NW.find(x=>x.id===NEDIT):null;try{const r=await api('/api/network',{method:'POST',body:{id:NEDIT||undefined,who:$('#nw_w').value,org:e0?e0.org:'',topic:$('#nw_t').value,date:$('#nw_d').value,followUp:$('#nw_f').value,notes:$('#nw_n').value}});NW=NW.filter(x=>x.id!==r.rec.id);NW.unshift(r.rec);NEDIT=null;toast('Saved ✓');render(true)}catch(er){toast(er.message)}}
   else if(a==='delnet'){if(confirm('Delete this entry?')){await api('/api/network?id='+id,{method:'DELETE'});NW=NW.filter(x=>x.id!==id);render(true)}}
+  else if(a==='rpv'){RPV=v;RPFIT=true;render(true)}
+  else if(a==='rpref'){RP=null;RD=null;render(true)}
+  else if(a==='rptype'){const ed1=RPEDIT&&rpOf(rpWho()).stops.find(x=>x.id===RPEDIT);if(ed1)ed1.type=v;else RPTYPE=v;render(true)}
+  else if(a==='rpsave'){const w=rpWho(),pl=rpEnsure(w),biz=$('#rp_b').value.trim(),addr=$('#rp_a').value.trim();if(!biz&&!addr){toast('Add a business name or address');return}
+    const ed1=RPEDIT&&pl.stops.find(x=>x.id===RPEDIT);t.disabled=true;
+    if(ed1){if(ed1.addr!==addr){delete ed1.lat;delete ed1.lng;delete ed1.found}Object.assign(ed1,{biz,addr,time:$('#rp_t').value,note:$('#rp_n').value.trim()})}
+    else pl.stops.push({type:RPTYPE,biz,addr,time:$('#rp_t').value,note:$('#rp_n').value.trim()});
+    const r=await rpPut(w);t.disabled=false;if(r){RPEDIT='';RPD={};RPFIT=true;render(true)}}
+  else if(a==='rpedit'){RPEDIT=id||'';RPD={};render(true);if(id)setTimeout(()=>{const el=$('#rp_b');if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.focus()}},40)}
+  else if(a==='rpdel'){const w=rpWho(),pl=rpEnsure(w);if(!confirm('Delete this stop?'))return;pl.stops=pl.stops.filter(x=>x.id!==id);if(RPEDIT===id)RPEDIT='';await rpPut(w,true);render(true)}
+  else if(a==='rpdone'){const w=rpWho(),x=rpEnsure(w).stops.find(y=>y.id===id);if(!x)return;x.done=!x.done;await rpPut(w,true);render(true)}
+  else if(a==='rpmv'){const w=rpWho(),pl=rpEnsure(w),i=pl.stops.findIndex(y=>y.id===id),j=i+ +v;if(i<0||j<0||j>=pl.stops.length)return;[pl.stops[i],pl.stops[j]]=[pl.stops[j],pl.stops[i]];render(true);await rpPut(w,true)}
+  else if(a==='rpgo'){const x=rpOf(rpWho()).stops.find(y=>y.id===id);if(x&&MAP){MAPEL.scrollIntoView({behavior:'smooth',block:'center'});MAP.setView([x.lat,x.lng],17);MLAY.eachLayer(l=>{if(l.getLatLng&&l.getPopup&&l.getPopup()){const c=l.getLatLng();if(Math.abs(c.lat-x.lat)<1e-6&&Math.abs(c.lng-x.lng)<1e-6)l.openPopup()}})}}
+  else if(a==='rpplace'){PLACE=id||'';DRAW=false;render(true);if(id&&MAPEL)MAPEL.scrollIntoView({behavior:'smooth',block:'center'})}
+  else if(a==='rpdraw'){DRAW=!DRAW;PLACE='';render(true)}
+  else if(a==='rpundo'){const w=rpWho(),pl=rpEnsure(w);pl.path.pop();drawMap();rpPathSave();if(!pl.path.length)render(true)}
+  else if(a==='rpclr'){const w=rpWho(),pl=rpEnsure(w);if(!confirm('Clear your route line? Your stops stay.'))return;pl.path=[];await rpPut(w,true);render(true)}
+  else if(a==='rpjoin'){const w=rpWho(),pl=rpEnsure(w);pl.path=pl.stops.filter(x=>x.lat&&!x.done).map(x=>[x.lat,x.lng]);await rpPut(w);RPFIT=true;render(true)}
   else if(a==='rdpick'){const n=t.dataset.n;RSEL=RSEL.includes(n)?RSEL.filter(x=>x!==n):RSEL.concat(n).slice(0,4);if(!RSEL.includes(RLEAD))RLEAD='';render(true)}
   else if(a==='saveride'){const l=$('#rd_l').value;try{const r=await api('/api/rides',{method:'POST',body:{date:RDATE,members:RSEL,leader:l}});RD.push(r.rec);RSEL=[];RLEAD='';toast('Car saved ✓');render(true)}catch(er){toast(er.message)}}
   else if(a==='delride'){if(confirm('Delete this car?')){await api('/api/rides?date='+RDATE+'&id='+id,{method:'DELETE'});RD=RD.filter(x=>x.id!==id);render(true)}}
@@ -1035,7 +1122,8 @@ document.addEventListener('click',async e=>{
   else if(a==='reset'){if(confirm('Give '+t.dataset.n+' a new code? The old one stops working.')){const r=await api('/api/reset',{method:'POST',body:{name:t.dataset.n}});toast('New code: '+r.code);CODES=null;render(true)}}
 });
 document.addEventListener('click',e=>{if(e.target.id==='savem')saveMetrics()});
-document.addEventListener('change',e=>{if(e.target.id==='rd_d'){RDATE=e.target.value||today();RD=null;RSEL=[];RLEAD='';render(true)}if(e.target.id==='rd_l')RLEAD=e.target.value;if(e.target.id==='eod_d')eodShow(e.target.value);if(e.target.id==='att_d'){const o=wkStart(AD);AD=e.target.value||today();if(wkStart(AD)!==o)ATT=null;render(true)}});
+document.addEventListener('input',e=>{const id=e.target&&e.target.id;if(/^rp_[batn]$/.test(id||'')){const k=RPEDIT||'new';if(RPD.k!==k)RPD={k,b:($('#rp_b')||{}).value||'',a:($('#rp_a')||{}).value||'',t:($('#rp_t')||{}).value||'',n:($('#rp_n')||{}).value||''};RPD[id.slice(3)]=e.target.value}});
+document.addEventListener('change',e=>{if(e.target.id==='rd_d'){RDATE=e.target.value||today();RD=null;RP=null;RPFIT=true;RPEDIT='';RPD={};PLACE='';DRAW=false;RSEL=[];RLEAD='';render(true)}if(e.target.id==='rp_who'){RPWHO=e.target.value;RPEDIT='';RPD={};PLACE='';DRAW=false;RPFIT=true;render(true)}if(e.target.id==='rd_l')RLEAD=e.target.value;if(e.target.id==='eod_d')eodShow(e.target.value);if(e.target.id==='att_d'){const o=wkStart(AD);AD=e.target.value||today();if(wkStart(AD)!==o)ATT=null;render(true)}});
 setInterval(async()=>{if(!CODE||document.hidden||busy)return;if(['home','prod','team','att'].includes(tab)){try{await refresh();SEENAPPS=saleTotal();render(false)}catch(e){}}},60000);
 let PULSE=null,PULSEBUSY=false;
 async function pulseCheck(){if(!CODE||!B||PULSEBUSY||document.hidden)return;PULSEBUSY=true;

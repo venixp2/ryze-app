@@ -203,6 +203,23 @@ async function ovApply(env, t) {
   });
   return [...un];
 }
+// address -> {lat,lng,label}. US Census first (free, no key, good for US street addresses), then OpenStreetMap. Cached in KV for 90 days.
+async function geocode(env, q) {
+  const norm = q.toLowerCase().replace(/\s+/g, " ").trim(), h = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-1", new TextEncoder().encode(norm)))).map(x => x.toString(16).padStart(2, "0")).join(""), key = "gc:" + h;
+  const hit = await env.XE_DATA.get(key, "json"); if (hit) return hit.lat ? hit : null;
+  let out = null;
+  try {
+    const r = await fetch("https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address=" + encodeURIComponent(q), { headers: { "user-agent": "RYZE route planner" } });
+    const j = r.ok ? await r.json() : null, a = j && j.result && j.result.addressMatches && j.result.addressMatches[0];
+    if (a && a.coordinates) out = { lat: +a.coordinates.y, lng: +a.coordinates.x, label: a.matchedAddress || q };
+  } catch (e) {}
+  if (!out) try {
+    const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q=" + encodeURIComponent(q), { headers: { "user-agent": "RYZE route planner (Rise Up Innovations)", "accept-language": "en" } });
+    const j = r.ok ? await r.json() : null; if (j && j[0]) out = { lat: +j[0].lat, lng: +j[0].lon, label: j[0].display_name || q };
+  } catch (e) {}
+  await env.XE_DATA.put(key, JSON.stringify(out || { none: 1 }), { expirationTtl: out ? 90 * 86400 : 86400 });
+  return out;
+}
 async function prefillRides(env, date) {
   const t = await getTerr(env), cur = (await listAll(env, "r:" + date + ":")).map(k => k.metadata).filter(Boolean), taken = new Set(cur.flatMap(r => r.members)), made = [], solo = [];
   for (const w of t.works.filter(w => w.src === "ov" && w.status === "active" && w.start <= date && (!w.end || w.end >= date))) {
@@ -689,6 +706,51 @@ export default {
         if (!r || (r.owner !== me.name && me.role !== "owner")) return J({ error: "no" }, 403);
         await env.XE_DATA.delete("n:" + id); return J({ ok: true });
       }
+    }
+    // route plans: each rep lists the day's appointments, comebacks and follow-ups (pinned on a map) and can draw a route.
+    // You see your own plan and your car-mates'; leaders (jd), managers, the owner and seeAll see everyone's. You edit your own; leaders can edit anyone's.
+    if (p === "/api/routes") {
+      const lead = me.jd || me.role === "owner" || me.role === "manager";
+      if (m === "GET") {
+        const d = u.searchParams.get("date");
+        if (!isDate(d)) return J({ error: "Bad date" }, 400);
+        const all = lead || me.seeAll, mates = new Set([me.name]);
+        if (!all) (await listAll(env, "r:" + d + ":")).map(k => k.metadata).filter(Boolean).filter(r => r.members.includes(me.name)).forEach(r => r.members.forEach(n => mates.add(n)));
+        const names = (await listAll(env, "rp:" + d + ":")).map(k => k.name.slice(14)).filter(n => all || mates.has(n));
+        if (!names.includes(me.name)) names.push(me.name);
+        const out = [];
+        for (const n of names) { const r = await env.XE_DATA.get("rp:" + d + ":" + n, "json"); if (r) out.push(r); }
+        return J(out);
+      }
+      if (m === "PUT") {
+        const b = await req.json().catch(() => ({}));
+        if (!isDate(b.date)) return J({ error: "Bad date" }, 400);
+        const name = str(b.name || me.name, 40);
+        if (name !== me.name && !lead) return J({ error: "You can only plan your own route" }, 403);
+        if (name !== me.name && !(await users(env)).some(x => x.name === name)) return J({ error: "Unknown person" }, 400);
+        const T = ["appt", "cb", "fu"], ll = (a, b2) => { const x = +a, y = +b2; return isFinite(x) && isFinite(y) && Math.abs(x) <= 90 && Math.abs(y) <= 180 && (x || y) ? [Math.round(x * 1e6) / 1e6, Math.round(y * 1e6) / 1e6] : null; };
+        const stops = [], miss = [];
+        for (const it of (Array.isArray(b.stops) ? b.stops : []).slice(0, 40)) {
+          const st = { id: /^\w{1,20}$/.test(it.id || "") ? it.id : rid(), type: T.includes(it.type) ? it.type : "appt", biz: str(it.biz, 80).trim(), addr: str(it.addr, 160).trim(), time: /^\d\d:\d\d$/.test(it.time || "") ? it.time : "", note: str(it.note, 300).trim(), done: !!it.done };
+          if (!st.biz && !st.addr) continue;
+          let c = ll(it.lat, it.lng);
+          if (!c && st.addr) { const g = await geocode(env, st.addr); if (g) { c = [g.lat, g.lng]; st.found = str(g.label, 160); } else miss.push(st.biz || st.addr); }
+          else if (c && it.found) st.found = str(it.found, 160);
+          if (c) { st.lat = c[0]; st.lng = c[1]; }
+          stops.push(st);
+        }
+        const path = (Array.isArray(b.path) ? b.path : []).slice(0, 400).map(x => Array.isArray(x) ? ll(x[0], x[1]) : null).filter(Boolean);
+        const rec = { name, date: b.date, stops, path, by: me.name, ts: Date.now() };
+        if (!stops.length && !path.length) await env.XE_DATA.delete("rp:" + b.date + ":" + name);
+        else await env.XE_DATA.put("rp:" + b.date + ":" + name, JSON.stringify(rec), { metadata: { name, date: b.date, n: stops.length } });
+        return J({ ok: true, rec, miss });
+      }
+    }
+    if (p === "/api/geocode" && m === "GET") {
+      const q = str(u.searchParams.get("q"), 160).trim();
+      if (q.length < 4) return J({ error: "Type a full address" }, 400);
+      const g = await geocode(env, q);
+      return g ? J(g) : J({ error: "Couldn't find that address. Add the city and state, or drop the pin on the map yourself." }, 404);
     }
     // car rides: everyone signed in can view; junior directors and above (jd) edit. 2 or 3 people per car, one route leader
     if (p === "/api/rides/prefill" && m === "POST") {

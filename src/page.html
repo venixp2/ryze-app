@@ -866,6 +866,34 @@ function drawMap(){if(!MAP||!MLAY)return;MLAY.clearLayers();const w=rpWho(),name
       mk.bindPopup(`<div style="font-weight:700">${RPT[x.type][0]} ${esc(x.biz||RPT[x.type][1])}</div>${x.time?'<div>⏰ '+fmtT(x.time)+'</div>':''}${x.addr?'<div style="color:var(--mu)">'+esc(x.addr)+'</div>':''}${x.note?'<div>📝 '+esc(x.note)+'</div>':''}${mine?'':'<div style="color:var(--mu)">'+esc(n)+"'s stop</div>"}<a href="https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lng}" target="_blank" rel="noopener">🧭 Directions</a>`);
       if(ed)mk.on('dragend',()=>{const c=mk.getLatLng();x.lat=+c.lat.toFixed(6);x.lng=+c.lng.toFixed(6);x.found='Placed on map';rpPut(w,true).then(()=>toast('Pin moved ✓'))})})});
   if(RPFIT&&pts.length){RPFIT=false;MAP.fitBounds(L.latLngBounds(pts).pad(.2),{maxZoom:15})}}
+// ---- Morning meeting: yesterday's high rollers and everyone's stats (defaults to the last day before today with production)
+let MDAY='';
+function meetDay(){if(MDAY)return MDAY;const t=today(),ds=[...new Set(B.orders.filter(o=>o.date<t&&o.sale!==false).map(o=>o.date))].sort();return ds.length&&ds[ds.length-1]>=addDays(t,-7)?ds[ds.length-1]:addDays(t,-1)}
+function vMeet(){const d=meetDay(),t=today(),os=B.orders.filter(o=>o.date===d),ms=(B.metrics||[]).filter(m=>m.date===d),L=stdL();
+  const us=B.users.filter(u=>u.role!=='admin'&&u.role!=='activations'&&canTeam(u.team));
+  const ec=re=>x=>x.filter(o=>o.sale!==false&&re.test(String(o.product||''))).reduce((a,o)=>a+(o.lines||1),0),E=ec(/^ELEC/),G=ec(/^GAS/);
+  const rows=us.map(u=>{const o=os.filter(x=>x.name===u.name),m=ms.find(x=>x.name===u.name)||{},a=prod(o).apps,sd=dailyStd(u);return {u,a,e:E(o),g:G(o),rt:+m.realTalk||0,pr:+m.pres||0,cl:+m.closes||0,logged:!!ms.find(x=>x.name===u.name),sd,lv:levelOf(u)}})
+    .filter(r=>r.lv!=='Owner'||r.a>0||r.logged).sort((x,y)=>y.a-x.a||y.e-x.e||y.pr-x.pr||rankOf(x.u)-rankOf(y.u)||x.u.name.localeCompare(y.u.name));
+  const tot=rows.reduce((s,r)=>({a:s.a+r.a,e:s.e+r.e,g:s.g+r.g,rt:s.rt+r.rt,pr:s.pr+r.pr,cl:s.cl+r.cl}),{a:0,e:0,g:0,rt:0,pr:0,cl:0});
+  const top=rows.length?rows[0].a:0,hr=top?rows.filter(r=>r.a===top):[],booms=rows.filter(r=>r.a>=2&&r.a<top),dropped=rows.filter(r=>r.sd>0&&r.a<r.sd),hit=rows.filter(r=>r.sd>0&&r.a>=r.sd);
+  const nm=r=>`${esc(r.u.emoji||'')}${r.u.emoji?' ':''}${esc(r.u.name)}`;
+  let h=`<h1>Morning meeting</h1><div class="sub">${d===addDays(t,-1)?'Yesterday':'Last field day'} · ${fmtD(d)}</div>
+  <div class="card row between" style="margin-top:12px;gap:8px"><button class="btn ghost sm" data-act="mday" data-v="-1" style="width:auto">‹ Day before</button><b style="text-align:center">${new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}</b><button class="btn ghost sm" data-act="mday" data-v="1" style="width:auto" ${addDays(d,1)>=t?'disabled':''}>Next day ›</button></div>`;
+  // high roller
+  h+=`<h2>🎰 High Roller${hr.length>1?'s':''}</h2>`+(hr.length?`<div class="card" style="border:1px solid #f5b83d;background:linear-gradient(160deg,rgba(245,184,61,.2),rgba(245,184,61,.04))">${hr.map(r=>`<div class="row between" style="gap:10px;padding:6px 0"><div style="min-width:0"><div style="font-family:var(--disp);font-size:clamp(28px,5vw,46px);line-height:1.05">${nm(r)}</div><div class="sub">${esc(TN(r.u.team).trim())}${r.lv?' · '+esc(r.lv):''}</div></div><div style="text-align:right;flex:none"><div style="font-family:var(--disp);font-size:clamp(36px,7vw,64px);line-height:1">${r.a}</div><div class="sub">${esc((B.cfg&&B.cfg.unit)||'apps')}${r.e?' · ⚡ '+r.e+' elec':''}</div></div></div>`).join('')}</div>`:`<div class="card"><div class="sub">No production logged for ${fmtD(d)}.</div></div>`);
+  // shout-outs
+  if(booms.length)h+=`<h2>💥 Booms (2+)</h2><div class="card">${booms.map(r=>`<span class="tag" style="margin:4px 6px 4px 0;font-size:15px;padding:8px 12px">${nm(r)} · <b>${r.a}</b></span>`).join('')}</div>`;
+  // office snapshot
+  h+=`<h2>Office · ${fmtD(d)}</h2><div class="card"><div class="mini" style="grid-template-columns:repeat(auto-fit,minmax(110px,1fr))">${[[tot.a,esc((B.cfg&&B.cfg.unit)||'apps')],[tot.e,'⚡ Electric'],[tot.g,'🔥 Gas'],[tot.rt,'Real talk'],[tot.pr,PRC],[tot.cl,'Closes'],[hit.length+'/'+rows.filter(r=>r.sd>0).length,'At standard']].map(([v,l])=>`<div><b style="font-size:24px">${v}</b><span>${l}</span></div>`).join('')}</div></div>`;
+  // team breakdown
+  const teams=[...new Set(rows.map(r=>r.u.team))].filter(x=>x&&x!=='Team').sort((x,y)=>rows.filter(r=>r.u.team===y).reduce((s,r)=>s+r.a,0)-rows.filter(r=>r.u.team===x).reduce((s,r)=>s+r.a,0));
+  if(teams.length>1)h+=`<h2>Team breakdown</h2><div class="grid gA">${teams.map(tm=>{const tr=rows.filter(r=>r.u.team===tm),ta=tr.reduce((s,r)=>s+r.a,0),best=tr[0];return `<div class="card"><div class="row between"><b>${esc(TN(tm))}</b><span class="tag">${ta} ${esc((B.cfg&&B.cfg.unit)||'apps')}</span></div><div class="sub" style="margin-top:6px">${tr.filter(r=>r.sd>0&&r.a>=r.sd).length} of ${tr.filter(r=>r.sd>0).length} hit standard${best&&best.a?' · top: '+esc(best.u.name)+' ('+best.a+')':''}</div></div>`}).join('')}</div>`;
+  // everyone's stats
+  h+=`<h2>Everyone's stats</h2><div class="card" style="overflow-x:auto;padding:6px 10px"><table style="width:100%;border-collapse:collapse;font-size:15px;min-width:560px"><thead><tr style="text-align:left;color:var(--mu);font-size:12px;letter-spacing:.08em;text-transform:uppercase">${['#','Rep','Apps','⚡','🔥','Real talk',PRC,'Closes','Standard'].map((x,i)=>`<th style="padding:10px 6px;${i>1?'text-align:center':''}">${x}</th>`).join('')}</tr></thead><tbody>`+
+    rows.map((r,i)=>`<tr style="border-top:1px solid var(--line)${r.a===top&&top?';background:rgba(245,184,61,.08)':''}"><td style="padding:10px 6px;color:var(--mu)">${r.a?i+1:'–'}</td><td style="padding:10px 6px"><b>${nm(r)}</b><div class="sub" style="font-size:12px">${esc(TN(r.u.team).trim())}${r.lv?' · '+esc(r.lv):''}</div></td><td style="text-align:center;font-family:var(--disp);font-size:20px">${r.a}</td><td style="text-align:center">${r.e}</td><td style="text-align:center">${r.g}</td><td style="text-align:center">${r.logged?r.rt:'<span class="sub">–</span>'}</td><td style="text-align:center">${r.logged?r.pr:'<span class="sub">–</span>'}</td><td style="text-align:center">${r.logged?r.cl:'<span class="sub">–</span>'}</td><td style="text-align:center">${!r.sd?'<span class="sub">–</span>':r.a>=r.sd?`<span class="tag g">✓ ${r.a}/${r.sd}</span>`:`<span class="tag red">${r.a}/${r.sd}</span>`}</td></tr>`).join('')+
+    `</tbody></table><div class="sub" style="margin:8px 0 4px">Standard: leaders ${L.lead}/day, reps ${L.rep}/day. "–" means no daily numbers logged.</div></div>`;
+  if(dropped.length)h+=`<h2>📉 Dropped the ball</h2><div class="card"><div class="sub" style="margin-bottom:6px">Under their daily standard on ${fmtD(d)}</div>${dropped.map(r=>`<span class="tag red" style="margin:4px 6px 4px 0;font-size:14px;padding:7px 11px">${esc(r.u.name)} · ${r.a}/${r.sd}</span>`).join('')}</div>`;
+  return h}
 // ---- Attendance
 const AST=[['Present','✅','#36d399'],['Late','⏰','#f5b83d'],['Absent','❌','var(--red2)'],['Excused','🟦','#5aa2ff'],['Off','⚪','#8a8a93']];
 let ATT=null,AD=today();
@@ -1011,7 +1039,7 @@ function vMatch(){
     ${w?`<div class="note" style="margin:10px 0 0"><b>Focus on:</b> ${esc(w.l)} <span class="sub">(${pct(w.v)})</span></div>`:'<div class="sub" style="margin-top:10px">No numbers logged in this period.</div>'}
     ${nt.length?nt.map(e=>`<div style="margin-top:10px"><div class="sub"><b>${fmtD(e.date)}</b></div>${e.win?`<div>🏆 <b>Major Positive:</b> ${esc(e.win)}</div>`:''}${e.workOn?`<div>⭐ <b>Major Positive 2:</b> ${esc(e.workOn)}</div>`:''}${e.homework?`<div>🎯 <b>Work on:</b> ${esc(e.homework)}</div>`:''}${!e.win&&!e.workOn&&!e.homework?'<div class="sub">No notes that day.</div>':''}</div>`).join(''):'<div class="sub" style="margin-top:10px">No major positives or work-ons logged yet.</div>'}</div>`});
   return h+'</div>'}
-function tabs(){if(B.me.role==='admin')return[['prod','📈','Production'],['att','📋','Attendance'],['rides','🚗','Car rides']];if(B.me.role==='activations')return[['prod','📈','Production'],['orders','🧾','Orders'],['att','📋','Attendance'],['rides','🚗','Car rides']];const t=[['home','🏠','Home'],['log','📊','Metrics'],['orders','🧾','Orders'],['prod','📈','Production'],['team','👥','Team']];
+function tabs(){if(B.me.role==='admin')return[['prod','📈','Production'],['att','📋','Attendance'],['rides','🚗','Car rides']];if(B.me.role==='activations')return[['prod','📈','Production'],['orders','🧾','Orders'],['att','📋','Attendance'],['rides','🚗','Car rides']];const t=[['home','🏠','Home'],['meet','☀️','Morning meeting'],['log','📊','Metrics'],['orders','🧾','Orders'],['prod','📈','Production'],['team','👥','Team']];
   t.push(['att','📋','Attendance']);t.push(['rides','🚗','Car rides']);t.push(['net','🤝','Networking']);t.push(['terr','🗺️','Territories']);t.push(['std','📏','Your Standard']);if(IS_CX()&&(B.me.seeAll||B.me.role==='owner'||B.me.role==='manager'))t.push(['match','🤝','Matchups']);if(B.me.convos)t.push(['conv','💬','Convos']);if(B.me.role==='owner'||B.me.role==='manager')t.push(['codes','🔑','People']);if(B.me.role==='owner'&&!B.me.elevated)t.push(['goal','🎯','Goals']);if(B.me.role==='owner'&&!B.me.elevated)t.push(['set','⚙️','Settings']);return t}
 function render(force){
   if(!B)return;
@@ -1020,7 +1048,7 @@ function render(force){
   if(STAFF()&&!tabs().some(x=>x[0]===tab))tab='prod';
   $('#who').textContent=B.me.name+' '+(B.me.emoji||TEAM_EMOJI[B.me.team]||'');
   $('#nav').innerHTML=tabs().map(([k,i,l])=>`<button data-act="tab" data-v="${k}" class="${tab===k?'on':''}"><b>${i}</b><span>${l}</span></button>`).join('');
-  const V={match:vMatch,std:vStd,terr:vTerr,net:vNet,rides:vRides,att:vAtt,conv:vConv,home:vHome,prod:vProd,team:vTeam,log:vLog,orders:vOrders,codes:vCodes,set:vSet,goal:vGoal}[tab]||vHome;
+  const V={match:vMatch,std:vStd,terr:vTerr,net:vNet,rides:vRides,meet:vMeet,att:vAtt,conv:vConv,home:vHome,prod:vProd,team:vTeam,log:vLog,orders:vOrders,codes:vCodes,set:vSet,goal:vGoal}[tab]||vHome;
   $('#app').innerHTML='<div class="fadeup" style="padding:44px 0 30px">'+accessBanner()+V()+'</div>';
   document.querySelectorAll('[data-count]').forEach(el=>{const to=+el.dataset.count;if(!to||matchMedia('(prefers-reduced-motion:reduce)').matches)return;let t0=null;const f=ts=>{t0=t0||ts;const k=Math.min(1,(ts-t0)/700);el.textContent=Math.round(to*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)});
   if(tab==='log')bindLog();
@@ -1103,6 +1131,7 @@ document.addEventListener('click',async e=>{
   else if(a==='cancelnet'){NEDIT=null;render(true)}
   else if(a==='savenet'){const e0=NEDIT?NW.find(x=>x.id===NEDIT):null;try{const r=await api('/api/network',{method:'POST',body:{id:NEDIT||undefined,who:$('#nw_w').value,org:e0?e0.org:'',topic:$('#nw_t').value,date:$('#nw_d').value,followUp:$('#nw_f').value,notes:$('#nw_n').value}});NW=NW.filter(x=>x.id!==r.rec.id);NW.unshift(r.rec);NEDIT=null;toast('Saved ✓');render(true)}catch(er){toast(er.message)}}
   else if(a==='delnet'){if(confirm('Delete this entry?')){await api('/api/network?id='+id,{method:'DELETE'});NW=NW.filter(x=>x.id!==id);render(true)}}
+  else if(a==='mday'){MDAY=addDays(meetDay(),+v);if(MDAY>=today())MDAY=addDays(today(),-1);render(true)}
   else if(a==='rpv'){RPV=v;RPFIT=true;render(true)}
   else if(a==='rpref'){RP=null;RD=null;render(true)}
   else if(a==='rptype'){const ed1=RPEDIT&&rpOf(rpWho()).stops.find(x=>x.id===RPEDIT);if(ed1)ed1.type=v;else RPTYPE=v;render(true)}

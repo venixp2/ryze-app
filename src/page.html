@@ -784,7 +784,7 @@ const rpAll=()=>rpLead()||!!B.me.seeAll;
 const rpWho=()=>RPWHO||B.me.name;
 const rpOf=n=>(RP||[]).find(r=>r.name===n)||{name:n,date:RDATE,stops:[],path:[]};
 const rpMine=()=>rpWho()===B.me.name||rpLead();
-const tmUrl=()=>(window.CFG&&CFG.telemapperUrl)||'https://v2.ownerville.com';
+const tmUrl=()=>(window.CFG&&CFG.telemapperUrl)||'https://apps.apple.com/us/app/telemapper-3/id1571795723';
 function rpCount(n){if(!RP)return '';const p=RP.find(r=>r.name===n);return p&&p.stops.length?` <span class="tag" style="margin-left:4px">📍 ${p.stops.length}</span>`:''}
 async function loadRP(){try{RP=await api('/api/routes?date='+RDATE)}catch(e){RP=[]}RPFIT=true;render(true)}
 function rpCarOf(n){return (RD||[]).find(r=>r.members.includes(n))}
